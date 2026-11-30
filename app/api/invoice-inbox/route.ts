@@ -7,8 +7,9 @@ import { requireSession } from '@/app/lib/auth';
 // web app (action: 'invoiceInbox'). Scanner files skip this route entirely —
 // Apps Script picks them up from Drive on a 5-minute trigger.
 //
-//   GET    → recent invoices (log tab)
+//   GET    → recent invoices (log tab) + scanner online status;  ?job=<id> → scan job status
 //   POST   → multipart { file, source } — one invoice per request
+//            JSON { op: 'requestScan' } — Scan button (see scan-helper/)
 //   PATCH  → { row, supplier, invoiceNumber, invoiceDate } — fix a CHECK and re-send
 
 export const maxDuration = 60; // Claude read + Drive + Gmail inside Apps Script
@@ -50,12 +51,21 @@ async function callInbox(payload: Record<string, unknown>) {
 export async function GET(req: NextRequest) {
   const denied = requireSession(req);
   if (denied) return denied;
+  const jobId = req.nextUrl.searchParams.get('job');
+  if (jobId) return callInbox({ op: 'scanStatus', jobId: jobId.slice(0, 64) });
   return callInbox({ op: 'list', limit: 40 });
 }
 
 export async function POST(req: NextRequest) {
   const denied = requireSession(req);
   if (denied) return denied;
+
+  // JSON body = Scan button (queues a job for the scan helper on the café network)
+  if ((req.headers.get('content-type') || '').includes('application/json')) {
+    const body = await req.json().catch(() => ({}));
+    if (body?.op === 'requestScan') return callInbox({ op: 'requestScan' });
+    return NextResponse.json({ ok: false, error: 'unknown op' }, { status: 400 });
+  }
 
   let form: FormData;
   try {

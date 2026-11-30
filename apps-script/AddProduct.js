@@ -106,12 +106,19 @@ const AP_INGREDIENT_PACK_SIZE = {
 // ─────────────────────────────────────────────────────────────────────────────
 function doPost(e) {
   try {
-    const expected = PropertiesService.getScriptProperties().getProperty('ADD_PRODUCT_SECRET');
+    const props = PropertiesService.getScriptProperties();
+    const expected = props.getProperty('ADD_PRODUCT_SECRET');
     const provided = (e && e.parameter && e.parameter.secret) || '';
+    const payload = JSON.parse(e.postData.contents);
+    // Scan helper (InvoiceInbox.js) has its own secret, valid for its own action only.
+    if (payload && payload.action === 'scanHelper') {
+      const helperSecret = props.getProperty('SCAN_HELPER_SECRET');
+      if (!helperSecret || provided !== helperSecret) return _json({ ok: false, error: 'unauthorized' }, 401);
+      return _json(scanHelperAction_(payload));
+    }
     if (!expected || provided !== expected) {
       return _json({ ok: false, error: 'unauthorized' }, 401);
     }
-    const payload = JSON.parse(e.postData.contents);
     // Route on action so this single web app serves multiple features.
     // No action = legacy add-product calls (back-compatible).
     const action = payload && payload.action;

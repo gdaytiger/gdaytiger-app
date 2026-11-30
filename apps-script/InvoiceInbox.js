@@ -59,9 +59,120 @@ function invoiceInboxAction_(payload) {
     const blob = Utilities.newBlob(Utilities.base64Decode(payload.base64), payload.mimeType, payload.filename || 'invoice');
     return inboxProcessBlob_(blob, payload.source || 'upload');
   }
-  if (op === 'list')    return inboxList_(Number(payload.limit) || 40);
-  if (op === 'correct') return inboxCorrect_(payload);
+  if (op === 'list') {
+    const res = inboxList_(Number(payload.limit) || 40);
+    res.scanner = scanHelperState_();
+    return res;
+  }
+  if (op === 'correct')     return inboxCorrect_(payload);
+  if (op === 'requestScan') return scanRequest_();
+  if (op === 'scanStatus')  return scanStatus_(payload.jobId);
   return { ok: false, error: 'unknown op: ' + op };
+}
+
+// ─── SCAN BUTTON (TigerOS → helper on the café network → G6065) ──────────────
+// TigerOS can't reach the printer, so a small helper (scan-helper/ in the repo,
+// running on the Mac today, a Pi/server later) long-polls this web app. Tapping
+// Scan in TigerOS queues a job here; the helper picks it up within ~1s, scans
+// over eSCL (AirScan), and uploads the file back through 'upload', which runs
+// the normal inboxProcessBlob_ pipeline. One job at a time (one scanner glass).
+//
+// Helper auth: its own SCAN_HELPER_SECRET (Script Property), only valid for
+// action 'scanHelper' — it can't add products or read invoices. Create it with
+// createScanHelperSecret() and paste the logged value into scan-helper/.env.
+
+const SCAN_CACHE        = 'scan:';
+const SCAN_ONLINE_MS    = 45 * 1000;     // helper counts as online if it polled this recently
+const SCAN_POLL_HOLD_MS = 25 * 1000;     // long-poll hold per helper request
+const SCAN_JOB_TTL_S    = 60 * 60;       // job status kept for an hour
+
+function scanCache_() { return CacheService.getScriptCache(); }
+
+function scanHelperState_() {
+  const seen = Number(scanCache_().get(SCAN_CACHE + 'seen') || 0);
+  return { online: Date.now() - seen < SCAN_ONLINE_MS, lastSeen: seen || null, host: scanCache_().get(SCAN_CACHE + 'host') || '' };
+}
+
+function scanGetJob_(id) {
+  const raw = id && scanCache_().get(SCAN_CACHE + 'job:' + id);
+  return raw ? JSON.parse(raw) : null;
+}
+
+function scanPutJob_(job) {
+  job.updated = Date.now();
+  scanCache_().put(SCAN_CACHE + 'job:' + job.id, JSON.stringify(job), SCAN_JOB_TTL_S);
+  return job;
+}
+
+function scanRequest_() {
+  if (!scanHelperState_().online) {
+    return { ok: false, error: 'Scanner offline \u2014 is the Mac on and awake?' };
+  }
+  const cache = scanCache_();
+  const activeId = cache.get(SCAN_CACHE + 'active');
+  const active = scanGetJob_(activeId);
+  if (active && ['queued', 'scanning', 'reading'].indexOf(active.status) !== -1 && Date.now() - active.updated < 2 * 60 * 1000) {
+    return { ok: false, error: 'Scanner busy \u2014 one at a time', jobId: active.id };
+  }
+  const job = scanPutJob_({ id: Utilities.getUuid(), status: 'queued', created: Date.now() });
+  cache.put(SCAN_CACHE + 'active', job.id, SCAN_JOB_TTL_S);
+  cache.put(SCAN_CACHE + 'pending', job.id, 120);   // helper must claim within 2 min
+  return { ok: true, jobId: job.id };
+}
+
+function scanStatus_(jobId) {
+  const job = scanGetJob_(jobId);
+  return job ? { ok: true, job: job } : { ok: false, error: 'job not found' };
+}
+
+// Called from doPost when action === 'scanHelper'.
+function scanHelperAction_(p) {
+  const cache = scanCache_();
+  const op = p && p.op;
+  cache.put(SCAN_CACHE + 'seen', String(Date.now()), 600);
+  if (p.host) cache.put(SCAN_CACHE + 'host', String(p.host).slice(0, 60), 600);
+
+  if (op === 'poll') {
+    const until = Date.now() + Math.min(Number(p.holdMs) || SCAN_POLL_HOLD_MS, SCAN_POLL_HOLD_MS);
+    while (true) {
+      const id = cache.get(SCAN_CACHE + 'pending');
+      if (id) {
+        cache.remove(SCAN_CACHE + 'pending');
+        const job = scanGetJob_(id);
+        if (job) return { ok: true, job: scanPutJob_(Object.assign(job, { status: 'scanning' })) };
+      }
+      if (Date.now() >= until) return { ok: true, job: null };
+      Utilities.sleep(1000);
+      cache.put(SCAN_CACHE + 'seen', String(Date.now()), 600);
+    }
+  }
+  if (op === 'update') {
+    const job = scanGetJob_(p.jobId);
+    if (!job) return { ok: false, error: 'job not found' };
+    return { ok: true, job: scanPutJob_(Object.assign(job, { status: p.status, message: p.message || '' })) };
+  }
+  if (op === 'upload') {
+    const job = scanGetJob_(p.jobId);
+    if (job) scanPutJob_(Object.assign(job, { status: 'reading' }));
+    let result;
+    try {
+      const blob = Utilities.newBlob(Utilities.base64Decode(p.base64), p.mimeType, p.filename || 'scan');
+      result = inboxProcessBlob_(blob, 'scanner');
+    } catch (e) {
+      result = { ok: false, error: String(e && e.message || e) };
+    }
+    if (job) scanPutJob_(Object.assign(job, { status: result.ok ? 'done' : 'error', result: result, message: result.ok ? '' : result.error }));
+    return result;
+  }
+  return { ok: false, error: 'unknown helper op: ' + op };
+}
+
+// Run once from the editor. Copy the logged secret into scan-helper/.env.
+function createScanHelperSecret() {
+  const secret = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('SCAN_HELPER_SECRET', secret);
+  Logger.log('SCAN_HELPER_SECRET=' + secret);
+  Logger.log('Web app URL: ' + ScriptApp.getService().getUrl());
 }
 
 // 5-minute trigger: process anything the scanner dropped in _Scan Inbox.
@@ -260,7 +371,8 @@ function inboxExtract_(original, pdf) {
   if (!key) return { ok: false, error: 'ANTHROPIC_API_KEY not set in Script Properties' };
 
   const mime = original.getContentType() || '';
-  const isImage = /^image\/(jpeg|png|gif|webp)$/i.test(mime);
+  // Claude takes images up to ~5MB; bigger scans go through as the PDF version.
+  const isImage = /^image\/(jpeg|png|gif|webp)$/i.test(mime) && original.getBytes().length < 3.7 * 1024 * 1024;
   const src = isImage
     ? { type: 'image',    source: { type: 'base64', media_type: mime.toLowerCase(), data: Utilities.base64Encode(original.getBytes()) } }
     : { type: 'document', source: { type: 'base64', media_type: 'application/pdf',  data: Utilities.base64Encode(pdf.getBytes()) } };

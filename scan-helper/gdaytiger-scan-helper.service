@@ -1,0 +1,19 @@
+# systemd unit for running the scan helper on a Raspberry Pi / Linux café server.
+#   sudo cp gdaytiger-scan-helper.service /etc/systemd/system/
+#   (edit User= and WorkingDirectory= below to match)
+#   sudo systemctl enable --now gdaytiger-scan-helper
+#   journalctl -u gdaytiger-scan-helper -f
+[Unit]
+Description=G'Day Tiger scan helper (TigerOS Scan button → eSCL scanner)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/gdaytiger-app/scan-helper
+ExecStart=/usr/bin/env node helper.mjs
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

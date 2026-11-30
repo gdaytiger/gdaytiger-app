@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, FileUp, Receipt, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Camera, FileUp, ScanLine, Receipt, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
 import { glassStrongStyle, glassTileStyle, glassButtonStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 
@@ -14,7 +14,7 @@ import { Pill } from '@/app/components/ui';
 type Job = {
   id: string;
   name: string;
-  status: 'shrinking' | 'reading' | 'done' | 'duplicate' | 'error';
+  status: 'shrinking' | 'queued' | 'scanning' | 'reading' | 'done' | 'duplicate' | 'error';
   message?: string;
   subject?: string;
   flags?: string[];
@@ -64,6 +64,7 @@ export default function InvoicesPage() {
   const [logError, setLogError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [fixing, setFixing] = useState<number | null>(null);
+  const [scanner, setScanner] = useState<{ online: boolean; host?: string } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -75,6 +76,7 @@ export default function InvoicesPage() {
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'failed');
       setLog(d.items);
+      if (d.scanner) setScanner(d.scanner);
       setLogError(null);
     } catch (e) {
       setLogError(e instanceof Error ? e.message : String(e));
@@ -115,6 +117,46 @@ export default function InvoicesPage() {
     queue.current = queue.current.then(loadLog);
   }, [loadLog]);
 
+  // Scan button → Apps Script queues a job → scan helper on the café network scans the glass.
+  const startScan = useCallback(async () => {
+    const id = `scan-${Date.now()}`;
+    setJobs(js => [{ id, name: 'Scanner glass', status: 'queued' }, ...js]);
+    try {
+      const r = await fetch('/api/invoice-inbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'requestScan' }),
+      });
+      const d = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+      if (!d.ok) {
+        patchJob(id, { status: 'error', message: d.error || 'Couldn\u2019t start the scan' });
+        if (/offline/i.test(d.error || '')) setScanner(s => (s ? { ...s, online: false } : s));
+        return;
+      }
+      const started = Date.now();
+      while (Date.now() - started < 3 * 60 * 1000) {
+        await new Promise(res => setTimeout(res, 2000));
+        const sr = await fetch(`/api/invoice-inbox?job=${encodeURIComponent(d.jobId)}`, { cache: 'no-store' });
+        const sd = await sr.json().catch(() => null);
+        const job = sd?.job;
+        if (!job) continue;
+        if (job.status === 'queued' || job.status === 'scanning' || job.status === 'reading') {
+          patchJob(id, { status: job.status });
+          continue;
+        }
+        const res = job.result || {};
+        if (job.status === 'done' && res.duplicate) patchJob(id, { status: 'duplicate', message: `${res.supplier} #${res.invoiceNumber} \u2014 ${res.message}` });
+        else if (job.status === 'done') patchJob(id, { status: 'done', subject: res.subject, flags: res.flags, driveUrl: res.driveUrl });
+        else patchJob(id, { status: 'error', message: job.message || res.error || 'Scan failed' });
+        loadLog();
+        return;
+      }
+      patchJob(id, { status: 'error', message: 'Timed out \u2014 check the scanner and the Recent list' });
+    } catch (e) {
+      patchJob(id, { status: 'error', message: e instanceof Error ? e.message : String(e) });
+    }
+  }, [loadLog]);
+
   const onPick = (e: React.ChangeEvent<HTMLInputElement>, source: 'photo' | 'upload') => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -146,7 +188,8 @@ export default function InvoicesPage() {
     };
   }, [enqueue]);
 
-  const busy = jobs.some(j => j.status === 'shrinking' || j.status === 'reading');
+  const busy = jobs.some(j => ['shrinking', 'queued', 'scanning', 'reading'].includes(j.status));
+  const scanning = jobs.some(j => j.name === 'Scanner glass' && ['queued', 'scanning', 'reading'].includes(j.status));
   const needsCheck = (log || []).filter(i => i.status === 'sent' && i.flags.some(f => !f.startsWith('Possible missed')));
 
   return (
@@ -168,8 +211,19 @@ export default function InvoicesPage() {
             <Receipt size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />
             <span className="text-xs tracking-widest uppercase" style={LABEL}>Add invoice</span>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, ...glassButtonPrimaryStyle, color: 'var(--color-ink-label)' }}>
+          <div className="grid grid-cols-3 gap-3">
+            <button type="button" onClick={startScan} disabled={scanning || scanner?.online === false}
+              className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              style={{ ...glassTileStyle, ...glassButtonPrimaryStyle, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
+              <ScanLine size={28} strokeWidth={2} aria-hidden />
+              <span className="text-sm font-semibold">{scanning ? 'Scanning…' : 'Scan'}</span>
+              <span className="text-[10px] flex items-center gap-1" style={{ color: 'var(--color-ink-muted)' }}>
+                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, display: 'inline-block',
+                  background: scanner == null ? 'var(--color-ink-muted)' : scanner.online ? 'var(--color-success)' : 'var(--color-danger)' }} />
+                {scanner == null ? 'Checking…' : scanner.online ? 'Scanner ready' : 'Mac offline'}
+              </span>
+            </button>
+            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
               <Camera size={28} strokeWidth={2} aria-hidden />
               <span className="text-sm font-semibold">Snap invoice</span>
             </button>
@@ -179,7 +233,7 @@ export default function InvoicesPage() {
             </button>
           </div>
           <p className="text-xs text-center" style={{ color: 'var(--color-ink-muted)' }}>
-            {dragging ? 'Drop to send' : 'Or drag PDFs / photos anywhere on this page · scanner button files appear below within ~5 min'}
+            {dragging ? 'Drop to send' : 'Scan: invoice face-down on the glass, then tap · or drag PDFs / photos anywhere on this page'}
           </p>
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => onPick(e, 'photo')} />
           <input ref={filesRef} type="file" accept="application/pdf,image/*" multiple hidden onChange={e => onPick(e, 'upload')} />
@@ -235,6 +289,8 @@ function JobRow({ job }: { job: Job }) {
     : job.status === 'duplicate' ? <AlertTriangle size={16} style={{ color: 'var(--color-warning)' }} />
     : <Loader2 size={16} className="animate-spin" style={{ color: 'var(--color-ink-label)' }} />;
   const text = job.status === 'shrinking' ? 'Preparing…'
+    : job.status === 'queued' ? 'Waking the scanner…'
+    : job.status === 'scanning' ? 'Scanning…'
     : job.status === 'reading' ? 'Reading & emailing…'
     : job.status === 'done' ? job.subject
     : job.message;

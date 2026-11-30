@@ -42,3 +42,8 @@ next-env.d.ts
 
 # auto-generated at build time by scripts/gen-version.mjs (prebuild/predev)
 /app/lib/version.ts
+
+# scan helper
+/scan-helper/node_modules/
+/scan-helper/.env
+/scan-helper/test-scan.*
