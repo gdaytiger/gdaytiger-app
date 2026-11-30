@@ -205,11 +205,12 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
               className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
               style={{ ...glassTileStyle, ...glassButtonPrimaryStyle, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
               <ScanLine size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold" style={BTN_TEXT}>{scanning ? 'SCANNING…' : 'SCAN'}</span>
-              <span className="text-[10px] flex items-center gap-1 uppercase" style={{ ...BTN_TEXT, color: 'var(--color-ink-muted)' }}>
-                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, display: 'inline-block',
-                  background: scanner == null ? 'var(--color-ink-muted)' : scanner.online ? 'var(--color-success)' : 'var(--color-danger)' }} />
-                {scanner == null ? 'Checking…' : scanner.online ? 'Scanner ready' : 'Mac offline'}
+              <span className="text-sm font-semibold flex items-center gap-1.5" style={BTN_TEXT}>
+                {scanning ? 'SCANNING…' : 'SCAN'}
+                <span role="img" title={scanner == null ? 'Checking scanner' : scanner.online ? 'Scanner ready' : 'Scanner offline — is the Mac on?'}
+                  aria-label={scanner == null ? 'Checking scanner' : scanner.online ? 'Scanner ready' : 'Scanner offline'}
+                  style={{ width: 7, height: 7, borderRadius: 4, display: 'inline-block', flexShrink: 0,
+                    background: scanner == null ? 'var(--color-ink-muted)' : scanner.online ? 'var(--color-success)' : 'var(--color-danger)' }} />
               </span>
             </button>
             <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
