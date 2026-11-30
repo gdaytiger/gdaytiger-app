@@ -169,11 +169,11 @@ export default function InvoicesPage() {
             <span className="text-xs tracking-widest uppercase" style={LABEL}>Add invoice</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2" style={glassButtonPrimaryStyle}>
+            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, ...glassButtonPrimaryStyle, color: 'var(--color-ink-label)' }}>
               <Camera size={28} strokeWidth={2} aria-hidden />
               <span className="text-sm font-semibold">Snap invoice</span>
             </button>
-            <button type="button" onClick={() => filesRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2" style={glassButtonStyle}>
+            <button type="button" onClick={() => filesRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
               <FileUp size={28} strokeWidth={2} aria-hidden />
               <span className="text-sm font-semibold">Upload files</span>
             </button>
@@ -313,7 +313,7 @@ function FixForm({ item, onDone, onCancel }: { item: LogItem; onDone: () => void
       </div>
       {err && <p className="text-xs" style={{ color: 'var(--color-danger)' }}>{err}</p>}
       <div className="flex gap-2">
-        <button type="button" disabled={saving} onClick={save} style={glassButtonPrimaryStyle}>{saving ? 'Sending…' : 'Save & re-send'}</button>
+        <button type="button" disabled={saving} onClick={save} style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>{saving ? 'Sending…' : 'Save & re-send'}</button>
         <button type="button" disabled={saving} onClick={onCancel} style={glassButtonStyle}>Cancel</button>
       </div>
     </div>
