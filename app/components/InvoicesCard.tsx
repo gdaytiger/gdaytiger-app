@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, FileUp, ScanLine, Receipt, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
+import { Camera, FileUp, ScanLine, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
 import { glassTileStyle, glassButtonStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 
@@ -36,6 +36,8 @@ type LogItem = {
 };
 
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
+// Matches the Prices / Invoices tab labels above
+const BTN_TEXT: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em' };
 const MAX_EDGE = 2200;      // px — plenty for handwriting, keeps uploads ~0.5MB
 const UPLOAD_LIMIT = 4 * 1024 * 1024;
 
@@ -197,38 +199,28 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
   return (
     <div className="flex flex-col gap-4">
         {/* Capture */}
-        <div className="rounded-2xl p-4 flex flex-col gap-4" style={{
-          ...glassTileStyle,
-          ...(dragging ? { border: '2px dashed var(--color-brand-peach)', boxShadow: 'var(--glass-shadow-lg), var(--glass-ring)' } : {}),
-        }}>
-          <div className="flex items-center gap-2">
-            <Receipt size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />
-            <span className="text-xs tracking-widest uppercase" style={LABEL}>Add invoice</span>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-2xl flex flex-col gap-3" style={dragging ? { outline: '2px dashed var(--color-brand-peach)', outlineOffset: '4px' } : undefined}>
+          <div className="grid grid-cols-3 gap-2">
             <button type="button" onClick={startScan} disabled={scanning || scanner?.online === false}
-              className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
               style={{ ...glassTileStyle, ...glassButtonPrimaryStyle, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
               <ScanLine size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold">{scanning ? 'Scanning…' : 'Scan'}</span>
-              <span className="text-[10px] flex items-center gap-1" style={{ color: 'var(--color-ink-muted)' }}>
+              <span className="text-sm font-semibold" style={BTN_TEXT}>{scanning ? 'SCANNING…' : 'SCAN'}</span>
+              <span className="text-[10px] flex items-center gap-1 uppercase" style={{ ...BTN_TEXT, color: 'var(--color-ink-muted)' }}>
                 <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, display: 'inline-block',
                   background: scanner == null ? 'var(--color-ink-muted)' : scanner.online ? 'var(--color-success)' : 'var(--color-danger)' }} />
                 {scanner == null ? 'Checking…' : scanner.online ? 'Scanner ready' : 'Mac offline'}
               </span>
             </button>
-            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
+            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
               <Camera size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold">Snap invoice</span>
+              <span className="text-sm font-semibold text-center" style={BTN_TEXT}>SNAP INVOICE</span>
             </button>
-            <button type="button" onClick={() => filesRef.current?.click()} className="rounded-2xl p-5 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
+            <button type="button" onClick={() => filesRef.current?.click()} className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
               <FileUp size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold">Upload files</span>
+              <span className="text-sm font-semibold text-center" style={BTN_TEXT}>UPLOAD FILES</span>
             </button>
           </div>
-          <p className="text-xs text-center" style={{ color: 'var(--color-ink-muted)' }}>
-            {dragging ? 'Drop to send' : 'Scan: invoice face-down on the glass, then tap · or drag PDFs / photos anywhere on this page'}
-          </p>
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => onPick(e, 'photo')} />
           <input ref={filesRef} type="file" accept="application/pdf,image/*" multiple hidden onChange={e => onPick(e, 'upload')} />
 

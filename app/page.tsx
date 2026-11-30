@@ -3579,7 +3579,7 @@ export default function Home() {
           focus={costingFocus}
           supplierTab={isPartner ? 'prices' : supplierTab}
           supplierTop={isPartner ? null : (
-            <div className="flex items-stretch gap-2 mb-1" role="tablist" aria-label="Suppliers">
+            <div className="flex items-stretch gap-2 mb-4" role="tablist" aria-label="Suppliers">
               {([
                 { key: 'prices', label: 'PRICES', icon: <WidgetIcon name="supplier" chip={28} glyph={17} />, count: supplierCount || undefined },
                 { key: 'invoices', label: 'INVOICES', icon: <Receipt size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />, count: invoiceChecks || undefined },
