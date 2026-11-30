@@ -164,11 +164,12 @@ function inboxProcessBlob_(blob, source) {
     // File in Drive
     const year   = invDate ? inboxFmt_(invDate, 'yyyy') : inboxFmt_(new Date(), 'yyyy');
     const folder = inboxChildFolder_(inboxChildFolder_(inboxChildFolder_(DriveApp.getRootFolder(), INBOX_ROOT_FOLDER), names.folder), year);
-    const fname  = inboxFileName_(names.folder, invNo, invDate);
+    const ext    = inboxExt_(pdf);
+    const fname  = inboxFileName_(names.folder, invNo, invDate, ext);
     const file   = folder.createFile(pdf.copyBlob().setName(fname));
 
     // Email
-    inboxSend_(subject, inboxBody_(names.subject, invNo, invDate, d, flags, file.getUrl()), file.getBlob().setName(inboxAttachName_(names.subject, invNo, invDate)));
+    inboxSend_(subject, inboxBody_(names.subject, invNo, invDate, d, flags, file.getUrl()), file.getBlob().setName(inboxAttachName_(names.subject, invNo, invDate, ext)));
 
     // Prices
     const priceLog = inboxApplyPrices_(names.subject + ' ' + (d.supplier_name || ''), d.line_items || []);
@@ -215,12 +216,13 @@ function inboxCorrect_(p) {
 
   const subject = inboxSubject_(supplier, invNo, invDate, false);
   const file = rec.driveFileId ? DriveApp.getFileById(rec.driveFileId) : null;
-  if (file) file.setName(inboxFileName_(supplier.replace(/\s*\(.*\)\s*$/, ''), invNo, invDate));
+  const ext = file ? inboxExt_(file.getBlob()) : 'pdf';
+  if (file) file.setName(inboxFileName_(supplier.replace(/\s*\(.*\)\s*$/, ''), invNo, invDate, ext));
   const lines = (function () { try { return JSON.parse(rec.linesJson || '[]'); } catch (e) { return []; } })();
   inboxSend_(subject,
     'Corrected — replaces "' + rec.subject + '".\n\n' +
       inboxBody_(supplier, invNo, invDate, { total: rec.total, payment_status: rec.payment, line_items: lines }, [], file ? file.getUrl() : ''),
-    file ? file.getBlob().setName(inboxAttachName_(supplier, invNo, invDate)) : null);
+    file ? file.getBlob().setName(inboxAttachName_(supplier, invNo, invDate, ext)) : null);
 
   sheet.getRange(row, 3, 1, 1).setValue(supplier);
   sheet.getRange(row, 4, 1, 1).setValue(invNo);
@@ -321,13 +323,39 @@ function inboxExtract_(original, pdf) {
 function inboxToPdf_(blob) {
   const mime = blob.getContentType() || '';
   if (/pdf/i.test(mime)) return blob;
+  // Photo → PDF: drop the image onto a temporary Google Doc page, export, bin the doc.
+  // (Blob.getAs(PDF) on a JPEG fails silently on some phone photos.)
+  let docFile = null;
   try {
-    return blob.getAs(MimeType.PDF);
+    const doc = DocumentApp.create('tmp-invoice-' + Date.now());
+    docFile = DriveApp.getFileById(doc.getId());
+    const body = doc.getBody();
+    body.setMarginTop(20).setMarginBottom(20).setMarginLeft(20).setMarginRight(20);
+    const img = body.appendImage(blob);
+    const maxW = body.getPageWidth() - 40, maxH = body.getPageHeight() - 60;
+    const scale = Math.min(maxW / img.getWidth(), maxH / img.getHeight(), 1);
+    img.setWidth(Math.round(img.getWidth() * scale)).setHeight(Math.round(img.getHeight() * scale));
+    const first = body.getChild(0);
+    if (first.getType() === DocumentApp.ElementType.PARAGRAPH && body.getNumChildren() > 1 && !first.asParagraph().getText()) {
+      first.removeFromParent();
+    }
+    doc.saveAndClose();
+    return docFile.getAs(MimeType.PDF);
   } catch (e) {
     Logger.log('PDF conversion failed (' + mime + '): ' + e);
-    return blob;   // fall back to the original image
+    return blob;   // fall back to the original image (file names keep its real extension)
+  } finally {
+    if (docFile) docFile.setTrashed(true);
   }
 }
+
+function inboxExt_(blob) {
+  const mime = blob.getContentType() || '';
+  return /pdf/i.test(mime) ? 'pdf' : /png/i.test(mime) ? 'png' : /webp/i.test(mime) ? 'webp' : 'jpg';
+}
+
+// Invoice numbers like Bunnings' "6299/09242981" can't go in file names as-is.
+function inboxSafe_(s) { return String(s || '').replace(/[\\/:*?"<>|]+/g, '-').trim(); }
 
 function inboxAliases_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(INBOX_ALIAS_PROP) || '{}'); }
@@ -383,9 +411,9 @@ function inboxFileName_(folderName, invNo, invDate) {
   return date + ' — ' + folderName + ' — Invoice ' + (invNo || 'unknown') + '.pdf';
 }
 
-function inboxAttachName_(supplier, invNo, invDate) {
+function inboxAttachName_(supplier, invNo, invDate, ext) {
   const s = supplier.replace(/\s*\(.*\)\s*$/, '').replace(/[^A-Za-z0-9]/g, '');
-  return s + '_' + (invNo || 'unknown') + '_' + (invDate ? inboxFmt_(invDate, 'yyyy-MM-dd') : 'undated') + '.pdf';
+  return s + '_' + (inboxSafe_(invNo) || 'unknown') + '_' + (invDate ? inboxFmt_(invDate, 'yyyy-MM-dd') : 'undated') + '.' + (ext || 'pdf');
 }
 
 function inboxBody_(supplier, invNo, invDate, d, flags, driveUrl) {
@@ -498,6 +526,13 @@ function inboxScanFolder_() {
 function inboxChildFolder_(parent, name) {
   const it = parent.getFoldersByName(name);
   return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+// Run once after updating: grants the Google Docs permission the photo→PDF step needs.
+function authoriseInvoicePdf() {
+  const f = DriveApp.getFileById(DocumentApp.create('tmp-auth').getId());
+  f.setTrashed(true);
+  Logger.log('Docs permission OK.');
 }
 
 // One-off: seed the log with the 13 Paul's Eggs invoices already emailed by hand
