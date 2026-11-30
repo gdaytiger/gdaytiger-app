@@ -120,6 +120,8 @@ function doPost(e) {
       result = searchInvoicesForItem_(payload.query);
     } else if (action === 'addCustomIngredient') {
       result = addCustomIngredient_(payload);
+    } else if (action === 'invoiceInbox') {
+      result = invoiceInboxAction_(payload);   // InvoiceInbox.js
     } else {
       result = addProduct_(payload);
     }

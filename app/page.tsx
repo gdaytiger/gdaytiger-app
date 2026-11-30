@@ -3407,6 +3407,7 @@ export default function Home() {
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="labour" chip={48} glyph={26} />} title="Roster Check" badgeText={rosterCheck?.totals?.projectedPct != null ? `${Math.round(rosterCheck.totals.projectedPct)}%` : undefined} alert={rosterCheck?.totals?.verdict === 'above'} active={openWidgets.has('labour')} onClick={() => toggleWidget('labour')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="updates" chip={48} glyph={26} />} title="TigerOS Updates" badgeText={tigerOpenCount || undefined} active={openWidgets.has('updates')} onClick={() => toggleWidget('updates')} />}
+          {!isPartner && <LauncherTile icon={<Receipt size={26} strokeWidth={2} aria-hidden style={{ display: 'block', color: 'var(--color-ink-label)' }} />} title="Invoices" onClick={() => window.location.assign('/invoices')} />}
           <LauncherTile icon={<WidgetIcon name="document" chip={48} glyph={26} />} title="The Document" badgeText={docBalance != null && Math.abs(docBalance) >= 1 ? `${docBalance > 0 ? '+' : '−'}$${Math.round(Math.abs(docBalance))}` : undefined} active={openWidgets.has('document')} onClick={() => toggleWidget('document')} />
         </LauncherGrid>
         {isPartner && (
