@@ -13,6 +13,7 @@ import { CSS } from '@dnd-kit/utilities';
 import AddIngredientModal from './components/AddIngredientModal';
 import MorningCard from './components/MorningCard';
 import GoogleReviewsCard from './components/GoogleReviewsCard';
+import InvoicesCard from './components/InvoicesCard';
 import StoryMakerCard from './components/StoryMakerCard';
 import TheDocumentCard from './components/TheDocumentCard';
 import Greeting from './components/Greeting';
@@ -1854,7 +1855,9 @@ function MarginBadges({ items, atRisk, atRiskPct, uncosted, week, paymentFees, b
   );
 }
 
-function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, paymentFees, recipeMap, onIngredientsChanged, onChangedCount, open, onCollapse, focus }: { costings: CostingProduct[]; ingredientPrices: IngredientPricesData | null; priceDrift: PriceDriftData | null; marginReview: MarginReviewData | null; paymentFees: PaymentFeesData | null; recipeMap: RecipeMapData | null; onIngredientsChanged?: () => void; onChangedCount?: (n: number) => void; open: { costings: boolean; supplier: boolean }; onCollapse: (key: 'costings' | 'supplier') => void; focus?: { name: string; nonce: number } | null }) {
+function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, paymentFees, recipeMap, onIngredientsChanged, onChangedCount, open, onCollapse, focus, supplierTop, supplierTab = 'prices', supplierInvoices }: { costings: CostingProduct[]; ingredientPrices: IngredientPricesData | null; priceDrift: PriceDriftData | null; marginReview: MarginReviewData | null; paymentFees: PaymentFeesData | null; recipeMap: RecipeMapData | null; onIngredientsChanged?: () => void; onChangedCount?: (n: number) => void; open: { costings: boolean; supplier: boolean }; onCollapse: (key: 'costings' | 'supplier') => void; focus?: { name: string; nonce: number } | null;
+  // Suppliers widget: tab bar + Invoices tab content, supplied by the dashboard.
+  supplierTop?: React.ReactNode; supplierTab?: 'prices' | 'invoices'; supplierInvoices?: React.ReactNode }) {
   // Made-in-house components (sub-recipes like Fennel Slaw, Pickled Onions) are
   // tracked in the Supplier Prices widget, NOT as sellable products. Exclude any
   // costing row whose Notes flag it as a component so it never renders as a tile.
@@ -2163,8 +2166,11 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
 
       {/* ── Ingredient Prices — always in DOM ── */}
       <div style={{ display: open.supplier ? 'block' : 'none' }}>
-        <Card bare icon={<WidgetIcon name="supplier" chip={28} glyph={17} />} title="Supplier Prices"
+        <Card bare icon={<WidgetIcon name="supplier" chip={28} glyph={17} />} title="Suppliers"
           onCollapse={() => onCollapse('supplier')}>
+          {supplierTop}
+          {supplierInvoices && <div style={{ display: supplierTab === 'invoices' ? 'block' : 'none' }}>{supplierInvoices}</div>}
+          <div style={{ display: supplierTab === 'invoices' ? 'none' : 'block' }}>
           <PackChangeBanner packChanges={priceDrift?.packChanges ?? []} unmappedSkus={priceDrift?.unmappedSkus ?? []} onAddSku={handleAddSku} />
           {firstLoad ? (
             <p className="text-xs text-gray-400 italic">Baseline saved — ingredient changes appear from tomorrow.</p>
@@ -2227,6 +2233,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
               </div>
             </>
           )}
+          </div>
         </Card>
       </div>
     </>
@@ -2390,6 +2397,9 @@ export default function Home() {
   // collapsed to square tiles (resets every load by design).
   const [openWidgets, setOpenWidgets] = useState<Set<string>>(() => new Set());
   const [socialTab, setSocialTab] = useState<'story' | 'google'>('story');
+  // Suppliers widget tabs (Prices = old Supplier Prices, Invoices = invoice inbox).
+  const [supplierTab, setSupplierTab] = useState<'prices' | 'invoices'>('prices');
+  const [invoiceChecks, setInvoiceChecks] = useState(0);
   // THE DOCUMENT launcher badge — net $ owed either way (Isola tally).
   const [docBalance, setDocBalance] = useState<number | null>(null);
   // THE DOCUMENT tab + live Clean Transactions count (the widget's own number wins once it has loaded).
@@ -2419,6 +2429,11 @@ export default function Home() {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('open');
     if (p === 'morning') { window.history.replaceState(null, '', '/'); setTimeout(() => setOpenWidgets(new Set([p])), 0); }
+    // Old /invoices page + Suppliers links.
+    if (p === 'invoices' || p === 'suppliers') {
+      window.history.replaceState(null, '', '/');
+      setTimeout(() => { setOpenWidgets(new Set(['supplier'])); if (p === 'invoices') setSupplierTab('invoices'); }, 0);
+    }
     // Old Google / Daily Story links land on the matching Socials tab.
     if (p === 'google' || p === 'story' || p === 'socials') {
       window.history.replaceState(null, '', '/');
@@ -3401,13 +3416,12 @@ export default function Home() {
         {/* LAUNCHER — uniform square tiles; tap opens the full widget below */}
         <LauncherGrid>
           {!isPartner && <LauncherTile icon={<WidgetIcon name="shopping" chip={48} glyph={26} />} title="Shopping List" badgeText={shoppingBadge || undefined} active={openWidgets.has('shopping')} onClick={() => toggleWidget('shopping')} />}
-          <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Supplier Prices" badgeText={supplierCount || undefined} alert={supplierAlert} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
+          <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Suppliers" badgeText={supplierCount || undefined} alert={supplierAlert || (!isPartner && invoiceChecks > 0)} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
           <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || sweetsAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="socials" chip={48} glyph={26} />} title="Socials" badgeText={googlePending || undefined} alert={googlePending > 0} active={openWidgets.has('socials')} onClick={() => toggleWidget('socials')} />}
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="labour" chip={48} glyph={26} />} title="Roster Check" badgeText={rosterCheck?.totals?.projectedPct != null ? `${Math.round(rosterCheck.totals.projectedPct)}%` : undefined} alert={rosterCheck?.totals?.verdict === 'above'} active={openWidgets.has('labour')} onClick={() => toggleWidget('labour')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="updates" chip={48} glyph={26} />} title="TigerOS Updates" badgeText={tigerOpenCount || undefined} active={openWidgets.has('updates')} onClick={() => toggleWidget('updates')} />}
-          {!isPartner && <LauncherTile icon={<Receipt size={26} strokeWidth={2} aria-hidden style={{ display: 'block', color: 'var(--color-ink-label)' }} />} title="Invoices" onClick={() => window.location.assign('/invoices')} />}
           <LauncherTile icon={<WidgetIcon name="document" chip={48} glyph={26} />} title="The Document" badgeText={docBalance != null && Math.abs(docBalance) >= 1 ? `${docBalance > 0 ? '+' : '−'}$${Math.round(Math.abs(docBalance))}` : undefined} active={openWidgets.has('document')} onClick={() => toggleWidget('document')} />
         </LauncherGrid>
         {isPartner && (
@@ -3563,6 +3577,28 @@ export default function Home() {
         <CostingsCard costings={costings} ingredientPrices={ingredientPrices} priceDrift={priceDrift} marginReview={marginReview} paymentFees={paymentFees} recipeMap={recipeMap}
           open={{ costings: openWidgets.has('costings'), supplier: openWidgets.has('supplier') }}
           focus={costingFocus}
+          supplierTab={isPartner ? 'prices' : supplierTab}
+          supplierTop={isPartner ? null : (
+            <div className="flex items-stretch gap-2 mb-1" role="tablist" aria-label="Suppliers">
+              {([
+                { key: 'prices', label: 'PRICES', icon: <WidgetIcon name="supplier" chip={28} glyph={17} />, count: supplierCount || undefined },
+                { key: 'invoices', label: 'INVOICES', icon: <Receipt size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />, count: invoiceChecks || undefined },
+              ] as const).map(({ key, label, icon, count }) => {
+                const selected = supplierTab === key;
+                return (
+                  <button key={key} role="tab" aria-selected={selected} onClick={() => setSupplierTab(key)}
+                    className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
+                    style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em',
+                      ...(selected ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' } : {}) }}>
+                    {icon}
+                    <span className="truncate">{label}</span>
+                    {count !== undefined && <span className="text-xs text-gray-400" style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          supplierInvoices={isPartner ? null : <InvoicesCard active={openWidgets.has('supplier') && supplierTab === 'invoices'} onNeedsCheck={setInvoiceChecks} />}
           onCollapse={(k) => toggleWidget(k)}
           onChangedCount={setSupplierShifted}
           onIngredientsChanged={() => fetch('/api/ingredient-prices').then(r => r.json()).then(d => setIngredientPrices(d)).catch(() => {})} />
