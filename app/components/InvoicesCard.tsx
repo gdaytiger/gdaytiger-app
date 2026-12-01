@@ -37,6 +37,7 @@ type LogItem = {
 
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
 // Same highlight as the selected Prices / Invoices tab above
+const TILE_H = 62;   // TigerOS standard tile height (same as the tabs above)
 const SELECTED: React.CSSProperties = { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' };
 // Matches the Prices / Invoices tab labels above
 const BTN_TEXT: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em' };
@@ -205,10 +206,10 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
         <div className="rounded-2xl flex flex-col gap-3" style={dragging ? { outline: '2px dashed var(--color-brand-peach)', outlineOffset: '4px' } : undefined}>
           <div className="grid grid-cols-3 gap-2">
             <button type="button" onClick={startScan} disabled={scanning || scanner?.online === false}
-              className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
-              style={{ ...glassTileStyle, ...SELECTED, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
-              <ScanLine size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold flex items-center gap-1.5" style={BTN_TEXT}>
+              className="min-w-0 rounded-2xl px-2 flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer disabled:cursor-not-allowed"
+              style={{ ...glassTileStyle, ...SELECTED, height: `${TILE_H}px`, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
+              <ScanLine size={17} strokeWidth={2} aria-hidden className="shrink-0" />
+              <span className="flex items-center gap-1.5 truncate" style={BTN_TEXT}>
                 {scanning ? 'SCANNING…' : 'SCAN'}
                 <span role="img" title={scanner == null ? 'Checking scanner' : scanner.online ? 'Scanner ready' : 'Scanner offline — is the Mac on?'}
                   aria-label={scanner == null ? 'Checking scanner' : scanner.online ? 'Scanner ready' : 'Scanner offline'}
@@ -216,13 +217,13 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
                     background: scanner == null ? 'var(--color-ink-muted)' : scanner.online ? 'var(--color-success)' : 'var(--color-danger)' }} />
               </span>
             </button>
-            <button type="button" onClick={() => cameraRef.current?.click()} className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
-              <Camera size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold text-center" style={BTN_TEXT}>SNAP INVOICE</span>
+            <button type="button" onClick={() => cameraRef.current?.click()} className="min-w-0 rounded-2xl px-2 flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer" style={{ ...glassTileStyle, height: `${TILE_H}px`, color: 'var(--color-ink-label)' }}>
+              <Camera size={17} strokeWidth={2} aria-hidden className="shrink-0" />
+              <span className="truncate" style={BTN_TEXT}>SNAP</span>
             </button>
-            <button type="button" onClick={() => filesRef.current?.click()} className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer" style={{ ...glassTileStyle, color: 'var(--color-ink-label)' }}>
-              <FileUp size={28} strokeWidth={2} aria-hidden />
-              <span className="text-sm font-semibold text-center" style={BTN_TEXT}>UPLOAD FILES</span>
+            <button type="button" onClick={() => filesRef.current?.click()} className="min-w-0 rounded-2xl px-2 flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer" style={{ ...glassTileStyle, height: `${TILE_H}px`, color: 'var(--color-ink-label)' }}>
+              <FileUp size={17} strokeWidth={2} aria-hidden className="shrink-0" />
+              <span className="truncate" style={BTN_TEXT}>UPLOAD</span>
             </button>
           </div>
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => onPick(e, 'photo')} />
