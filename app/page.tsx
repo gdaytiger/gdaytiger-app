@@ -1250,29 +1250,29 @@ function UnmappedSkuTile({ supplier, skus, onAddSku }: { supplier: string; skus:
     <div className="rounded-2xl overflow-hidden"
       style={{ ...glassTileStyle, background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' }}>
       <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2 px-3 select-none" style={{ height: `${SKU_ROW_H}px` }}>
-        <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-brand-bark)' }}>
+        <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-ink-label)' }}>
           new sku
         </span>
-        <span className="text-xs font-bold flex-1 min-w-0 truncate text-left" style={{ color: 'var(--color-brand-bark)', textTransform: 'uppercase', fontFamily: '"stolzl", sans-serif' }}>
+        <span className="text-xs font-bold flex-1 min-w-0 truncate text-left" style={{ color: 'var(--color-ink-label)', textTransform: 'uppercase', fontFamily: '"stolzl", sans-serif' }}>
           {supplier}
         </span>
-        <span className="text-xs font-black shrink-0" style={{ color: 'var(--color-brand-bark)', fontVariantNumeric: 'tabular-nums' }}>{skus.length}</span>
-        <span className="text-[10px] shrink-0" style={{ color: 'var(--color-brand-bark)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>▾</span>
+        <span className="text-xs font-black shrink-0" style={{ color: 'var(--color-ink-label)', fontVariantNumeric: 'tabular-nums' }}>{skus.length}</span>
+        <span className="text-[10px] shrink-0" style={{ color: 'var(--color-ink-label)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>▾</span>
       </button>
       {open && (
         <div className="px-2 pb-2 space-y-1.5">
           {skus.map(sku => (
             <div key={sku.sig} className="rounded-xl px-2.5 py-2 flex items-center gap-2"
               style={{ background: 'rgba(255,255,255,0.45)', border: '1px solid rgba(255,255,255,0.6)' }}>
-              <span className="text-xs flex-1 min-w-0 truncate" style={{ color: 'var(--color-brand-bark)', textTransform: 'uppercase' }}
+              <span className="text-xs flex-1 min-w-0 truncate" style={{ color: 'var(--color-ink-label)', textTransform: 'uppercase' }}
                 title={`${sku.supplier}: ${sku.description} — $${sku.price} (not mapped to any ingredient cell)`}>
                 {sku.description}
               </span>
-              <span className="text-xs font-bold shrink-0" style={{ color: 'var(--color-brand-bark)', fontVariantNumeric: 'tabular-nums' }}>${sku.price.toFixed(2)}</span>
+              <span className="text-xs font-bold shrink-0" style={{ color: 'var(--color-ink-label)', fontVariantNumeric: 'tabular-nums' }}>${sku.price.toFixed(2)}</span>
               <button
                 onClick={() => onAddSku(sku)}
                 className="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-lg shrink-0 transition-colors"
-                style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-brand-bark)', border: '1px solid rgba(124,45,18,0.2)' }}
+                style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-ink-label)', border: '1px solid rgba(0,0,0,0.08)' }}
                 title={`Add "${sku.description}" as a tracked ingredient`}
               >+ ADD</button>
             </div>
