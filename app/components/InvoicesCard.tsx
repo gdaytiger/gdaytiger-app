@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, FileUp, ScanLine, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
-import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
+import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 
 // INVOICES tab of the Suppliers widget — scan, snap, drop or upload an invoice; Apps Script reads it with
@@ -368,7 +368,7 @@ function FixForm({ item, onDone }: { item: LogItem; onDone: () => void }) {
         </label>
       </div>
       {err && <p className="text-xs uppercase" style={{ color: 'var(--color-danger)' }}>{err}</p>}
-      <button type="button" disabled={saving} onClick={save} className="self-start" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>
+      <button type="button" disabled={saving} onClick={save} className="self-start" style={{ ...glassButtonStyle, ...SELECTED }}>
         {saving ? 'SENDING…' : 'SAVE & RE-SEND'}
       </button>
     </div>
