@@ -31,15 +31,15 @@ const money = (n: number | null | undefined) =>
 // Traffic-light colour for a staff-cost %.
 function pctColor(p: number | null): string {
   if (p == null) return 'var(--color-ink-muted)';
-  if (p <= 35) return '#15803d'; // green
-  if (p <= 45) return '#b45309'; // amber
-  return '#b91c1c';              // red
+  if (p <= 35) return 'var(--color-success)'; // green
+  if (p <= 45) return 'var(--color-warning)'; // amber
+  return 'var(--color-danger)';              // red
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div className="text-[10px] font-bold uppercase tracking-widest mb-2"
-      style={{ fontFamily: '"stolzl", sans-serif', color: 'var(--color-ink-muted)' }}>{children}</div>
+      style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>{children}</div>
   );
 }
 
@@ -59,7 +59,7 @@ export default function LabourCardBody({ data }: { data: StaffCostData }) {
     const up = delta > 0;
     trend = {
       arrow: up ? '▲' : '▼',
-      col: up ? '#b91c1c' : '#15803d',
+      col: up ? 'var(--color-danger)' : 'var(--color-success)',
       text: `${Math.abs(delta).toFixed(0)} pts vs last wk`,
     };
   }
@@ -87,7 +87,7 @@ export default function LabourCardBody({ data }: { data: StaffCostData }) {
             <div className="text-[11px] text-gray-500 mt-1.5 tabular-nums">
               {money(thisWeek?.sales)} sales · {money(thisWeek?.labourCost)} labour · {Math.round(thisWeek?.hours ?? 0)} hrs
             </div>
-            <div className="text-[10px] mt-0.5" style={{ color: heroPct <= target ? '#15803d' : '#b45309' }}>
+            <div className="text-[10px] mt-0.5" style={{ color: heroPct <= target ? 'var(--color-success)' : 'var(--color-warning)' }}>
               Target ≤ {target}% {heroPct <= target ? '· on target' : `· ${Math.round(heroPct - target)} pts over`}
             </div>
           </div>

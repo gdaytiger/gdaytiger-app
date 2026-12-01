@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Pencil, Search, Trash2, IceCreamCone, Minus, Plus, Wheat, Milk, Egg, Package } from 'lucide-react';
-import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
+import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from '@/app/lib/theme';
 
 // THE DOCUMENT — running stock tally between G'Day Tiger and Isola Di Capri.
 // Shared by the owner dashboard (bottom sheet) and the Isola-only /document page.
@@ -35,10 +35,10 @@ const guessCategory = (name: string) =>
   : /milk|cream|oat|soy|almond|sungold|lowfat|skim/i.test(name) ? 'Milk'
   : 'Other';
 
-const label: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
+const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
 const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px' };
 const input: React.CSSProperties = { background: 'rgba(255,255,255,0.85)', border: '1px solid rgba(0,0,0,0.08)' };
-const inputClass = 'text-sm px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-300 text-gray-800';
+const inputClass = 'text-sm px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] text-gray-800';
 const chip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyle, ...glassButtonActiveStyle } : glassButtonStyle);
 const BTN_PRIMARY: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
 const TILE_H = 62;
@@ -70,7 +70,7 @@ function ItemSearch({ catalogue, value, onChange, onPick }: {
         <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.97)', border: '1px solid rgba(0,0,0,0.08)', boxShadow: 'var(--glass-shadow)' }}>
           {hits.map(h => (
             <button key={h.name} type="button" onMouseDown={e => { e.preventDefault(); onPick(h); setFocused(false); }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-orange-50">
+              className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[color:var(--glass-fill-selected)]">
               <span className="flex-1 min-w-0 truncate font-semibold text-gray-800 uppercase">{h.name}</span>
               <span className="tabular-nums text-gray-500 shrink-0">{money(h.price)}{h.unit ? ` / ${h.unit}` : ''}</span>
             </button>
@@ -130,7 +130,7 @@ function MiniCounter({ count, onChange, who, by = 1 }: { count: number; onChange
   const step: React.CSSProperties = { ...glassButtonStyle, padding: 0, width: '24px', height: '24px', justifyContent: 'center', flexShrink: 0 };
   return (
     <div className="flex items-center justify-center gap-0.5 rounded-xl py-1 w-[84px]"
-      style={{ background: on ? 'rgba(251,205,173,0.12)' : 'transparent', border: `1px solid ${on ? 'var(--color-brand-peach)' : 'transparent'}` }}>
+      style={{ background: on ? 'var(--glass-fill-selected)' : 'transparent', border: `1px solid ${on ? 'var(--color-brand-peach)' : 'transparent'}` }}>
       <button type="button" style={step} onClick={() => onChange(Math.max(0, q2(count - by)))} aria-label={`${by === 1 ? 'One' : by} less to ${who}`} disabled={!on} className="disabled:opacity-40">
         <Minus size={12} strokeWidth={2.5} aria-hidden />
       </button>
@@ -186,7 +186,7 @@ function EditRow({ row, onSave, onDelete, onCancel, priced }: {
           {!priced && <input type="date" value={date} onChange={e => setDate(e.target.value)} className={inputClass} style={input} aria-label="Date" />}
         </div>
       )}
-      <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note" className={inputClass} style={input} aria-label="Note" />
+      <input value={note} onChange={e => setNote(e.target.value)} placeholder="NOTE" className={inputClass} style={input} aria-label="Note" />
       <div className="flex gap-2 items-center">
         <button type="button" style={BTN_PRIMARY} onClick={() => onSave(priced
           ? (row.kind === 'Settlement' ? { note } : { qty: Number(qty) || 0, note })
@@ -413,7 +413,7 @@ function DocumentPart({ data, run, reload }: { data: Data; run: (fn: () => Promi
           <div key={l.key} className="grid gap-2 items-center rounded-2xl overflow-hidden" style={{ gridTemplateColumns: '84px minmax(0,1fr) 84px', background: 'rgba(255,255,255,0.55)', height: `${TILE_H}px` }}>
             <MiniCounter count={countOf(l, 'GDT')} onChange={n => setCount(l, 'GDT', n)} who={`G'Day: ${l.item}`} by={l.per ?? 1} />
             <div className="flex flex-col items-center gap-0.5 min-w-0 text-center">
-              <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-gray-800 uppercase min-w-0 leading-tight max-w-full" style={{ fontFamily: '"stolzl", sans-serif' }}>
+              <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-gray-800 uppercase min-w-0 leading-tight max-w-full" style={{ fontFamily: 'var(--font-display)' }}>
                 <span style={{ color: 'var(--color-ink-muted)' }} className="shrink-0">{l.icon}</span>
                 <span className="truncate">{l.key === 'milk' ? 'MILK' : l.item}</span>
                 {/* Hidden while taps are saving, so an autosave can't bring a removed line back */}
@@ -598,7 +598,7 @@ function CleanPart({ data, run, reload }: { data: Data; run: (fn: () => Promise<
             <div key={n} className="grid gap-2 items-center rounded-2xl overflow-hidden" style={{ gridTemplateColumns: '84px minmax(0,1fr) 84px', background: 'rgba(255,255,255,0.55)', height: `${TILE_H}px` }}>
               <MiniCounter count={countOf(n, 'GDT')} onChange={c => setCount(n, 'GDT', c)} who={`G'Day borrowed: ${n}`} by={by} />
               <div className="flex flex-col items-center gap-0.5 min-w-0 text-center">
-                <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-gray-800 uppercase min-w-0 leading-tight max-w-full" style={{ fontFamily: '"stolzl", sans-serif' }}>
+                <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-gray-800 uppercase min-w-0 leading-tight max-w-full" style={{ fontFamily: 'var(--font-display)' }}>
                   {isEggs
                     ? <Egg size={14} strokeWidth={2.25} aria-hidden className="shrink-0" style={{ color: 'var(--color-ink-muted)' }} />
                     : <Package size={14} strokeWidth={2.25} aria-hidden className="shrink-0" style={{ color: 'var(--color-ink-muted)' }} />}
@@ -700,8 +700,8 @@ export default function TheDocumentCard({ active = true, onBalance, tab: tabProp
           return (
             <button key={key} role="tab" aria-selected={selected} onClick={() => setTab(key)}
               className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
-              style={{ ...glassTileStyle, height: `${TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em',
-                ...(selected ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' } : {}) }}>
+              style={{ ...glassTileStyle, height: `${TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em',
+                ...(selected ? glassSelectedStyle : {}) }}>
               <span className="truncate">{l}</span>
               {count !== undefined && <span className="text-xs text-gray-400 tabular-nums">{count}</span>}
             </button>

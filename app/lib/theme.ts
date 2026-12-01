@@ -62,7 +62,7 @@ export const glassButtonStyle: CSSProperties = {
   gap: '6px',
   flexShrink: 0,
   whiteSpace: 'nowrap',
-  fontFamily: '"stolzl", sans-serif',
+  fontFamily: 'var(--font-display)',
   fontWeight: 700,
   fontSize: '11px',
   letterSpacing: '0.1em',
@@ -71,14 +71,15 @@ export const glassButtonStyle: CSSProperties = {
   cursor: 'pointer',
 };
 
-// Selected state — the peach outline + ring the launcher tiles use when open. Text stays grey.
-export const glassButtonActiveStyle: CSSProperties = {
-  border: '1.5px solid var(--color-brand-peach)',
-  boxShadow: 'var(--glass-shadow), var(--glass-ring)',
+// THE highlight — one look for every "this one" state across TigerOS: the selected
+// tab, the open toggle (SHOW LOG), the main action (Save / Scan / Re-send) and
+// attention tiles (NEW SKU). Light peach fill + thin peach border, grey text.
+export const glassSelectedStyle: CSSProperties = {
+  background: 'var(--glass-fill-selected)',
+  border: '1px solid var(--color-brand-peach)',
+  boxShadow: 'var(--glass-shadow)',
 };
 
-// Main action — peach-tinted glass. Text stays grey.
-export const glassButtonPrimaryStyle: CSSProperties = {
-  background: 'var(--glass-fill-peach)',
-  border: '1.5px solid var(--color-brand-peach)',
-};
+// Kept as names so existing call sites read clearly — both are THE highlight now.
+export const glassButtonActiveStyle: CSSProperties = glassSelectedStyle;
+export const glassButtonPrimaryStyle: CSSProperties = glassSelectedStyle;

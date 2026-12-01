@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, FileUp, ScanLine, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
-import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle } from '@/app/lib/theme';
+import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassSelectedStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 
 // INVOICES tab of the Suppliers widget — scan, snap, drop or upload an invoice; Apps Script reads it with
@@ -38,9 +38,9 @@ type LogItem = {
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
 // Same highlight as the selected Prices / Invoices tab above
 const TILE_H = 62;   // TigerOS standard tile height (same as the tabs above)
-const SELECTED: React.CSSProperties = { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' };
+const SELECTED: React.CSSProperties = glassSelectedStyle;
 // Matches the Prices / Invoices tab labels above
-const BTN_TEXT: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em' };
+const BTN_TEXT: React.CSSProperties = { fontFamily: 'var(--font-display)', letterSpacing: '0.04em' };
 const MAX_EDGE = 2200;      // px — plenty for handwriting, keeps uploads ~0.5MB
 const UPLOAD_LIMIT = 4 * 1024 * 1024;
 
@@ -253,7 +253,7 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
         )}
 
         {/* Log — tucked away like The Document's log */}
-        {logError && <p className="text-sm text-center" style={{ color: 'var(--color-danger)' }}>Couldn&apos;t load the log: {logError}</p>}
+        {logError && <p className="text-sm text-center uppercase" style={{ color: 'var(--color-danger)' }}>Couldn&apos;t load the log: {logError}</p>}
         {log && log.length > 0 && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-center gap-2">
@@ -288,9 +288,9 @@ function JobRow({ job }: { job: Job }) {
     <div className="rounded-2xl px-3 py-2 flex items-start gap-2" style={glassTileStyle}>
       <span className="mt-0.5 shrink-0" aria-hidden>{icon}</span>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium break-words">{text}</div>
-        <div className="text-xs truncate" style={{ color: 'var(--color-ink-muted)' }}>{job.name}</div>
-        {job.flags?.map(f => <div key={f} className="text-xs" style={{ color: 'var(--color-warning)' }}>⚠ {f}</div>)}
+        <div className="text-sm font-medium break-words uppercase">{text}</div>
+        <div className="text-xs truncate uppercase" style={{ color: 'var(--color-ink-muted)' }}>{job.name}</div>
+        {job.flags?.map(f => <div key={f} className="text-xs uppercase" style={{ color: 'var(--color-warning)' }}>⚠ {f}</div>)}
       </div>
       {job.driveUrl && <a href={job.driveUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in Drive"><ExternalLink size={14} style={{ color: 'var(--color-ink-label)' }} /></a>}
     </div>
@@ -310,7 +310,7 @@ function LogRow({ item }: { item: LogItem }) {
     <>
       <div className="flex-1 min-w-0">
         <div className="text-sm font-semibold text-gray-800 uppercase truncate">{item.supplier} #{item.invoiceNumber || '?'}</div>
-        <div className="text-xs text-gray-400 truncate">{meta}</div>
+        <div className="text-xs text-gray-400 truncate uppercase">{meta}</div>
       </div>
       <span className="text-sm font-bold tabular-nums shrink-0" style={{ color: 'var(--color-ink-label)' }}>
         {item.total != null ? `$${item.total.toFixed(2)}` : '—'}
@@ -326,7 +326,7 @@ function LogRow({ item }: { item: LogItem }) {
 }
 
 // The three fields that make up the email subject — edit and re-send. All caps, as stored.
-const FIELD_LABEL: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
+const FIELD_LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
 function FixForm({ item, onDone }: { item: LogItem; onDone: () => void }) {
   const up = (v: string) => v.toUpperCase();
   const [supplier, setSupplier] = useState(up(item.supplier));

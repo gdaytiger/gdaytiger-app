@@ -313,7 +313,7 @@ const postStory = async <T,>(body: object): Promise<T> => {
   return d as T;
 };
 
-const label: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
+const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
 const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px' };
 const btn: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
 const ghost: React.CSSProperties = glassButtonStyle;
@@ -792,10 +792,10 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
                 </span>
                 {b.kind === 'body' ? (
                   <textarea value={textFor(tpl, i)} onChange={e => setText(i, e.target.value)} rows={Math.max(2, textFor(tpl, i).split('\n').length)}
-                    className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-orange-300" style={field} />
+                    className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]" style={field} />
                 ) : (
                   <input value={textFor(tpl, i)} onChange={e => setText(i, e.target.value)}
-                    className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-orange-300" style={field} />
+                    className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]" style={field} />
                 )}
               </label>
             ))}
@@ -813,10 +813,10 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
                     <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--color-ink-label)' }}>{name}</span>
                     {key === 'body' ? (
                       <textarea value={sec.body} onChange={e => editSection(i, 'body', e.target.value)} rows={Math.max(2, sec.body.split('\n').length)}
-                        className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-orange-300" style={field} />
+                        className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]" style={field} />
                     ) : (
                       <input value={sec[key]} onChange={e => editSection(i, key, e.target.value)}
-                        className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-orange-300" style={field} />
+                        className="w-full text-sm rounded-xl px-3 py-2 uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]" style={field} />
                     )}
                   </label>
                 ))}
@@ -925,7 +925,7 @@ function Slider({ name, value, min, max, step, onChange }: { name: string; value
   return (
     <label className="flex items-center gap-3">
       <span className="text-[11px] font-semibold uppercase tracking-wider w-14 shrink-0" style={{ color: 'var(--color-ink-label)' }}>{name}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} className="flex-1 accent-orange-300" />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} className="flex-1 accent-[color:var(--color-brand-peach)]" />
       <span className="text-[11px] tabular-nums w-8 text-right" style={{ color: 'var(--color-ink-muted)' }}>{value}</span>
     </label>
   );

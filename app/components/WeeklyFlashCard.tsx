@@ -1,5 +1,6 @@
 'use client';
 
+import { glassSelectedStyle } from '@/app/lib/theme';
 import React from 'react';
 import { Circle } from 'lucide-react';
 
@@ -61,7 +62,7 @@ const hourLabel = (h: number) => {
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div className="text-[10px] font-bold uppercase tracking-widest mb-2"
-      style={{ fontFamily: '"stolzl", sans-serif', color: 'var(--color-ink-muted)' }}>{children}</div>
+      style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>{children}</div>
   );
 }
 
@@ -123,11 +124,7 @@ function MixSection({ extras }: { extras: FlashExtrasData }) {
 // (peach outline, faint peach fill). Hover (or tap on mobile) any hour for its $ / %.
 const TILE_H = 62;
 const BAR_MAX = 30;
-const PINNED_STYLE: React.CSSProperties = {
-  background: 'rgba(251,205,173,0.12)',
-  border: '1px solid var(--color-brand-peach)',
-  boxShadow: 'var(--glass-shadow)',
-};
+const PINNED_STYLE: React.CSSProperties = glassSelectedStyle;
 
 function DayPartSection({ extras }: { extras: FlashExtrasData }) {
   const [active, setActive] = React.useState<number | null>(null);
@@ -202,7 +199,7 @@ export default function WeeklyFlashCard({ data, extras }: { data: WeeklyFlashDat
               {wow != null && <span className="text-xs font-bold tabular-nums" style={{ color: wowCol }}>{wowArrow} {Math.abs(wow).toFixed(1)}%</span>}
             </div>
             <div className="text-[10px] font-bold tracking-widest leading-none tabular-nums"
-              style={{ fontFamily: '"stolzl", sans-serif', color: 'var(--color-ink-muted)' }}>Net sales · week ending {auDate(week.end)}</div>
+              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>Net sales · week ending {auDate(week.end)}</div>
           </div>
           <div className="flex flex-col items-end text-[10px] leading-snug tabular-nums" style={{ color: 'var(--color-ink-muted)' }}>
             <span><span className="font-semibold" style={{ color: 'var(--color-ink-label)' }}>{week.orders.toLocaleString()}</span> orders</span>

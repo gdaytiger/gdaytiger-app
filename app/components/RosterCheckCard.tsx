@@ -49,7 +49,7 @@ const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borde
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div className="text-[10px] font-bold uppercase tracking-widest mb-2"
-      style={{ fontFamily: '"stolzl", sans-serif', color: 'var(--color-ink-muted)' }}>{children}</div>
+      style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>{children}</div>
   );
 }
 

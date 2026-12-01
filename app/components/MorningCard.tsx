@@ -14,7 +14,7 @@ type MorningData = { snapshot: MorningSnapshot } | null;
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-AU')}`;
 const signed = (n: number | null, suffix: string) => (n == null ? null : `${n >= 0 ? '+' : ''}${n}% ${suffix}`);
-const label: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
+const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
 const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px' };
 const btn: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
 

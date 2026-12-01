@@ -42,11 +42,11 @@ export default function Login() {
     }
   };
 
-  const fieldClass = 'w-full text-sm px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-300 text-center text-gray-800';
+  const fieldClass = 'w-full text-sm px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] text-center text-gray-800';
   const fieldStyle = { background: 'rgba(255,255,255,0.85)', border: '1px solid rgba(0,0,0,0.08)' };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6" style={{ background: 'linear-gradient(135deg, #e8eeff 0%, #fff8f0 40%, #f0fdf4 100%)' }}>
+    <div className="min-h-screen flex items-center justify-center px-6" style={{ background: 'var(--app-bg)' }}>
       <form onSubmit={submit} className="w-full max-w-xs flex flex-col items-center gap-3">
         <h1 className="text-4xl font-bold tracking-tight text-gray-900 mb-2" style={{ fontFamily: '"bodoni-pt-variable", "Bodoni 72", "Bodoni MT", Georgia, serif', fontWeight: 700, fontStyle: 'italic' }}>
           TIGER <span style={{ color: 'var(--color-brand-peach)' }}>OS</span>
@@ -56,7 +56,7 @@ export default function Login() {
           type="text"
           value={username}
           onChange={e => setUsername(e.target.value)}
-          placeholder="Username"
+          placeholder="USERNAME"
           autoComplete="username"
           autoCapitalize="none"
           autoCorrect="off"
@@ -69,7 +69,7 @@ export default function Login() {
           type="password"
           value={password}
           onChange={e => setPassword(e.target.value)}
-          placeholder="Password"
+          placeholder="PASSWORD"
           autoFocus
           autoComplete="current-password"
           className={fieldClass}
@@ -83,7 +83,7 @@ export default function Login() {
         >
           {submitting ? '…' : 'Enter'}
         </button>
-        {error && <p className="text-xs text-red-500">{error}</p>}
+        {error && <p className="text-xs text-[color:var(--color-danger)]">{error}</p>}
       </form>
     </div>
   );

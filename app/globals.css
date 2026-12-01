@@ -41,6 +41,8 @@
   --glass-ring: 0 0 0 3px rgba(251, 205, 173, 0.35);  /* peach focus/active ring */
   --glass-fill-peach: rgba(254, 215, 170, 0.5);
   --glass-fill-danger: rgba(254, 202, 202, 0.55);
+  --glass-fill-selected: rgba(251, 205, 173, 0.12); /* THE highlight: selected tab / chosen button / main action */
+  --app-bg: linear-gradient(135deg, #e8eeff 0%, #fff8f0 40%, #f0fdf4 100%); /* page background (dashboard, login, loading) */
 }
 
 /* Glass surface classes — the canonical frosted look for every tile and panel.
@@ -73,7 +75,7 @@
   letter-spacing: 0.04em;
   border-radius: 9999px;
   background: var(--color-brand-peach-soft);
-  color: var(--color-brand-bark);
+  color: var(--color-ink-label);
 }
 
 /* App-wide default typeface: stolzl (loaded via Typekit in layout.tsx), so all

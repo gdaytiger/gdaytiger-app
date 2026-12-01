@@ -238,7 +238,7 @@ export default function AddProductModal({
         {result ? (
           <div className="p-5">
             <div className="rounded-xl p-4" style={{ background: 'rgba(22,163,74,0.08)', border: '1px solid rgba(22,163,74,0.25)' }}>
-              <p className="text-sm font-semibold text-green-800">✓ Product created</p>
+              <p className="text-sm font-semibold text-[color:var(--color-success)]">✓ Product created</p>
               <p className="text-xs text-gray-600 mt-2">{result.sectionsWritten?.length ?? 0} section(s) written to the sheet:</p>
               <ul className="text-xs text-gray-700 mt-1 list-disc pl-5">
                 {(result.sectionsWritten || []).map(s => <li key={s.name}>{s.name}</li>)}
@@ -361,13 +361,13 @@ export default function AddProductModal({
                       step="any"
                       value={r.qty}
                       onChange={e => updateRow(r.id, { qty: e.target.value })}
-                      placeholder="qty"
+                      placeholder="QTY"
                       className="w-24 rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
                     />
                     <button
                       onClick={() => removeRow(r.id)}
                       disabled={rows.length === 1}
-                      className="text-gray-400 hover:text-red-600 disabled:opacity-30 text-lg px-1"
+                      className="text-gray-400 hover:text-[color:var(--color-danger)] disabled:opacity-30 text-lg px-1"
                       aria-label="Remove ingredient"
                     >×</button>
                   </div>

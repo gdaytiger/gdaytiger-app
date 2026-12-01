@@ -21,7 +21,7 @@ import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
-import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from './lib/theme';
+import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
 
 // Blended "True Payment Cost" — Square processing fees as a % of total revenue,
@@ -199,7 +199,7 @@ function Card({ emoji, icon, title, children, onEmojiClick, headerRight, onColla
     >
       <div className="flex items-center gap-2 shrink-0">
         {icon ? icon : <span className={`text-base transition-all ${onEmojiClick ? 'cursor-pointer select-none' : ''}`} style={{ filter: 'drop-shadow(0px 2px 4px rgba(0,0,0,0.15))' }} onClick={onEmojiClick}>{emoji}</span>}
-        <span className="text-xs font-bold tracking-widest uppercase" style={{ fontFamily: '"stolzl", sans-serif', fontWeight: 700, color: 'var(--color-ink-label)' }}>{title}</span>
+        <span className="text-xs font-bold tracking-widest uppercase" style={{ fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' }}>{title}</span>
         {(headerRight || (onCollapse && !bare)) && (
           <div className="ml-auto flex items-center gap-2">
             {headerRight}
@@ -246,7 +246,7 @@ function LauncherTile({ emoji, icon, title, subtitle, badgeText, alert, active, 
       }}
     >
       {icon ? icon : <span style={{ fontSize: '26px', lineHeight: 1, filter: 'drop-shadow(0px 2px 4px rgba(0,0,0,0.15))' }}>{emoji}</span>}
-      <span className="text-[10px] font-bold tracking-widest uppercase leading-tight" style={{ fontFamily: '"stolzl", sans-serif', fontWeight: 700, color: 'var(--color-ink-label)' }}>{title}</span>
+      <span className="text-[10px] font-bold tracking-widest uppercase leading-tight" style={{ fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' }}>{title}</span>
       {subtitle && <span className="text-[9px] tabular-nums" style={{ color: 'var(--color-ink-muted)', marginTop: '-2px' }}>{subtitle}</span>}
       <div className="flex items-center gap-1.5" style={{ minHeight: '22px' }}>
         {alert && (
@@ -687,7 +687,7 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         ...(missed
           ? { background: 'rgba(220,38,38,0.08)', border: '1px solid rgba(220,38,38,0.35)', boxShadow: 'var(--glass-shadow)' }
           : highlight
-          ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' }
+          ? glassSelectedStyle
           : glassTileStyle),
       }}
     >
@@ -702,7 +702,7 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
             transition: swiping ? 'none' : 'background 0.2s ease',
           }}>
           <span style={{
-            fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-brand-bark-soft)',
+            fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-ink-label)',
             opacity: isRightSwipe ? eased : 0,
             transform: `translateX(${(1 - eased) * -8}px)`,
             transition: swiping ? 'none' : 'all 0.2s ease',
@@ -763,12 +763,12 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
               />
             ) : (() => {
               if (onTextLink && !checked) {
-                return <button type="button" className="font-semibold underline underline-offset-2 text-left max-w-full truncate align-bottom" style={{ color: '#c8926a' }} title="Open in Costings" onClick={e => { e.stopPropagation(); onTextLink(); }}>{text.toUpperCase()}</button>;
+                return <button type="button" className="font-semibold underline underline-offset-2 text-left max-w-full truncate align-bottom" style={{ color: 'var(--color-ink-label)' }} title="Open in Costings" onClick={e => { e.stopPropagation(); onTextLink(); }}>{text.toUpperCase()}</button>;
               }
               const supplierUrl = SUPPLIER_LINKS[text.toLowerCase()];
               if (supplierUrl && !checked) {
                 const internal = supplierUrl.startsWith('/');
-                return <a href={supplierUrl} {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })} className="font-semibold underline underline-offset-2" style={{ color: '#c8926a' }} onClick={e => e.stopPropagation()}>{text.toUpperCase()}</a>;
+                return <a href={supplierUrl} {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })} className="font-semibold underline underline-offset-2" style={{ color: 'var(--color-ink-label)' }} onClick={e => e.stopPropagation()}>{text.toUpperCase()}</a>;
               }
               return <span onClick={onRename ? handleTextTap : undefined} className={`transition-colors font-semibold ${checked ? 'line-through text-gray-400' : 'text-gray-800'} ${onRename ? 'cursor-text' : ''}`}>{text.toUpperCase()}</span>;
             })()}
@@ -783,7 +783,7 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         {!isSticky && !checked && onPin && <button onClick={e => { e.stopPropagation(); onPin(); }} className="shrink-0 leading-none transition-opacity opacity-0 group-hover:opacity-60 hover:!opacity-100 mt-0.5" aria-label="Pin task" title="Make persistent — stays until ticked off"><Pin size={13} strokeWidth={2.25} aria-hidden style={{ display: 'block', color: 'var(--color-ink-label)' }} /></button>}
         {subtaskCount && subtaskCount.total > 0 && <span className="shrink-0 text-xs text-gray-400 tabular-nums mt-0.5">{subtaskCount.done}/{subtaskCount.total}</span>}
         {onDelegate && <button onClick={e => { e.stopPropagation(); onDelegate!(); }} className="shrink-0 transition-opacity leading-none opacity-50 hover:opacity-100 mt-0.5" aria-label="Ask Claude" title="Ask Claude"><ClaudeLogo size={15} /></button>}
-        {!isMobile && onDelete && <button onClick={e => { e.stopPropagation(); onDelete(id); }} className="shrink-0 leading-none text-gray-200 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 mt-0.5" aria-label="Delete" title="Delete"><X size={14} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>}
+        {!isMobile && onDelete && <button onClick={e => { e.stopPropagation(); onDelete(id); }} className="shrink-0 leading-none text-gray-200 hover:text-[color:var(--color-danger)] transition-colors opacity-0 group-hover:opacity-100 mt-0.5" aria-label="Delete" title="Delete"><X size={14} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>}
       </div>
     </div>
   );
@@ -850,7 +850,7 @@ function AddSubtaskRow({ onAdd }: { onAdd: (text: string) => void }) {
     <div className="rounded-2xl flex items-center gap-2 px-3" style={{ minHeight: '62px', ...glassTileStyle }}>
       <input value={text} onChange={e => setText(e.target.value)} autoFocus
         onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { setAdding(false); setText(''); } }}
-        placeholder="NEW SUBTASK..." className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+        placeholder="NEW SUBTASK" className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
       <button onClick={submit} disabled={!text.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>Add</button>
       <button onClick={() => { setAdding(false); setText(''); }} className="text-gray-400 hover:text-gray-600 transition-colors text-lg leading-none shrink-0">&times;</button>
     </div>
@@ -913,7 +913,7 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDa
   const baseStyle = isDragOver
     ? { background: 'rgba(22,163,74,0.10)', borderColor: 'rgba(22,163,74,0.25)', boxShadow: '0 0 0 2px rgba(22,163,74,0.15)' }
     : isHighlighted
-      ? { background: 'rgba(251,205,173,0.12)', borderColor: 'var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' }
+      ? glassSelectedStyle
       : { ...glassTileStyle };
 
   return (
@@ -939,7 +939,7 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDa
       <div className="absolute inset-0 flex flex-col justify-center gap-2 py-2 px-3 transition-transform duration-300 ease-in-out" style={{ transform: isAdding ? 'translateX(0)' : 'translateX(100%)' }}>
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold shrink-0 text-gray-500 uppercase">{shift.label.split(' ')[0]}</span>
-          <input ref={inputRef} value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') close(); }} placeholder="ADD TASK..." className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+          <input ref={inputRef} value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') close(); }} placeholder="ADD TASK" className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
           <button onClick={submit} disabled={saving || !taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>{saving ? '...' : 'ADD'}</button>
           <button onClick={close} className="text-gray-400 hover:text-gray-600 transition-colors text-lg leading-none shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
         </div>
@@ -1213,8 +1213,8 @@ function productMatchesIngredient(productName: string, ingredientKey: string): b
 
 // Visual styling per drift severity. Used by the chip on each ingredient card.
 const DRIFT_STYLES: Record<DriftSeverity, { bg: string; fg: string }> = {
-  yellow: { bg: '#fef3c7', fg: '#78350f' },
-  amber:  { bg: 'var(--color-brand-peach-soft)', fg: 'var(--color-brand-bark)' },
+  yellow: { bg: '#fef3c7', fg: 'var(--color-ink-label)' },
+  amber:  { bg: 'var(--color-brand-peach-soft)', fg: 'var(--color-ink-label)' },
   red:    { bg: '#fecaca', fg: 'var(--color-danger-deep)' },
 };
 
@@ -1248,12 +1248,12 @@ function UnmappedSkuTile({ supplier, skus, onAddSku }: { supplier: string; skus:
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-2xl overflow-hidden"
-      style={{ ...glassTileStyle, background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' }}>
+      style={{ ...glassTileStyle, ...glassSelectedStyle }}>
       <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2 px-3 select-none" style={{ height: `${SKU_ROW_H}px` }}>
         <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-ink-label)' }}>
           new sku
         </span>
-        <span className="text-xs font-bold flex-1 min-w-0 truncate text-left" style={{ color: 'var(--color-ink-label)', textTransform: 'uppercase', fontFamily: '"stolzl", sans-serif' }}>
+        <span className="text-xs font-bold flex-1 min-w-0 truncate text-left" style={{ color: 'var(--color-ink-label)', textTransform: 'uppercase', fontFamily: 'var(--font-display)' }}>
           {supplier}
         </span>
         <span className="text-xs font-black shrink-0" style={{ color: 'var(--color-ink-label)', fontVariantNumeric: 'tabular-nums' }}>{skus.length}</span>
@@ -1298,7 +1298,7 @@ function PackChangeBanner({ packChanges, unmappedSkus, onAddSku }: { packChanges
           <div key={pc.cell + pc.date} className="rounded-2xl px-3 py-2.5"
             style={{ ...glassDangerStyle }}>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--color-danger-deep)', fontFamily: '"stolzl", sans-serif' }}>
+              <span className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--color-danger-deep)', fontFamily: 'var(--font-display)' }}>
                 <TriangleAlert size={13} strokeWidth={2.5} aria-hidden style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />Pack size changed
               </span>
               {pc.unitCostPct !== null && (
@@ -1350,7 +1350,7 @@ function IngredientChangeCard({ ing }: { ing: IngredientChange }) {
       {/* Header row */}
       <div className="flex items-start justify-between gap-2 mb-1.5">
         <p className="text-sm font-normal text-gray-800 leading-snug flex-1 min-w-0 truncate"
-          style={{ fontFamily: '"stolzl", sans-serif', textTransform: 'uppercase' }}>
+          style={{ fontFamily: 'var(--font-display)', textTransform: 'uppercase' }}>
           {ing.name}
         </p>
         {ing.drift && <DriftChip drift={ing.drift} />}
@@ -1396,7 +1396,7 @@ function IngredientChangeCard({ ing }: { ing: IngredientChange }) {
                   {p.name}
                   {p.via && (
                     <span className="inline-block ml-1.5 px-1.5 py-0.5 rounded-md align-middle"
-                      style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.04em', background: 'rgba(217,119,6,0.12)', color: '#92400e', textTransform: 'uppercase' }}
+                      style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.04em', background: 'rgba(217,119,6,0.12)', color: 'var(--color-warning)', textTransform: 'uppercase' }}
                     >via {p.via}</span>
                   )}
                 </span>
@@ -1440,7 +1440,7 @@ function ChangeCard({ c }: { c: MarginChange }) {
       {/* Header row */}
       <div className="flex items-start justify-between gap-2 mb-1.5">
         <p className="text-sm font-normal text-gray-800 leading-snug flex-1 min-w-0 truncate uppercase"
-          style={{ fontFamily: '"stolzl", sans-serif' }}>
+          style={{ fontFamily: 'var(--font-display)' }}>
           {c.name}
         </p>
         <span className="text-base font-black shrink-0 leading-none" style={{ color: arrowCol, fontVariantNumeric: 'tabular-nums' }}>
@@ -1591,7 +1591,7 @@ function ProductItem({ p, review, weeklyQty, feePct, simulate, override, onOverr
     <div className="rounded-2xl px-3 py-2 mb-2 shrink-0" style={{ ...glassTileStyle, minHeight: `${COSTING_TILE_H}px` }}>
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <p className="text-sm font-normal text-gray-800 leading-snug flex-1 min-w-0 truncate"
-          style={{ fontFamily: '"stolzl", sans-serif', textTransform: 'uppercase' }}>
+          style={{ fontFamily: 'var(--font-display)', textTransform: 'uppercase' }}>
           {p.name.toUpperCase()}
         </p>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1631,7 +1631,7 @@ function ProductItem({ p, review, weeklyQty, feePct, simulate, override, onOverr
           // toggled — only a dotted underline appears to show it's editable.
           const priceCls = 'text-sm leading-5 h-5 p-0 m-0 bg-transparent border-0 shrink-0 focus:outline-none';
           const priceStyle: React.CSSProperties = {
-            width: '3.75em', fontFamily: '"stolzl", sans-serif', fontVariantNumeric: 'tabular-nums',
+            width: '3.75em', fontFamily: 'var(--font-display)', fontVariantNumeric: 'tabular-nums',
             color: edited ? 'var(--color-ink)' : 'var(--color-ink-muted)',
           };
           return simulate ? (
@@ -1702,8 +1702,8 @@ function ProductSearch({ value, onChange, placeholder }: { value: string; onChan
         onChange={e => onChange(e.target.value.toUpperCase())}
         placeholder={(placeholder || 'Search').toUpperCase()}
         autoCapitalize="characters"
-        className="w-full rounded-2xl pl-3 pr-9 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-200"
-        style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, fontFamily: '"stolzl", sans-serif', textTransform: 'uppercase', letterSpacing: '0.02em' }}
+        className="w-full rounded-2xl pl-3 pr-9 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]"
+        style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: '0.02em' }}
       />
       {value && (
         <button onClick={() => onChange('')} aria-label="Clear search"
@@ -1741,10 +1741,10 @@ function ProductColumn({ items, height = 272, fill, reviews, sales, feePct, head
   const simButton = (
     <div className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center gap-2 px-3"
       // Selected state mirrors a selected day in The Week Ahead (peach wash + peach border).
-      style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, ...(simulate ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' } : {}) }}>
+      style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, ...(simulate ? glassSelectedStyle : {}) }}>
       <button onClick={() => setSimulate(s => !s)}
         className="text-sm font-semibold shrink-0 h-full inline-flex items-center gap-2"
-        style={{ color: simulate ? '#1f2937' : '#374151', fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em' }}
+        style={{ color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em' }}
         title="Preview margins at hypothetical prices — nothing is saved">
         {simulate
           ? <Check size={16} strokeWidth={2.5} aria-hidden style={{ display: 'block', flexShrink: 0 }} />
@@ -1752,7 +1752,7 @@ function ProductColumn({ items, height = 272, fill, reviews, sales, feePct, head
         {simulate ? 'SIMULATING' : 'SIMULATE'}
       </button>
       {simulate && curAvg !== null && simAvg !== null && (
-        <span className="text-xs text-gray-500 min-w-0 truncate" style={{ fontVariantNumeric: 'tabular-nums', fontFamily: '"stolzl", sans-serif' }} title="Category average margin (current → simulated)">
+        <span className="text-xs text-gray-500 min-w-0 truncate" style={{ fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-display)' }} title="Category average margin (current → simulated)">
           AVG <span className="font-bold text-gray-700">{curAvg.toFixed(1)}%</span>
           {hasOverrides && (<><span className="text-gray-300"> → </span><span className="font-bold" style={{ color: simAvg >= curAvg ? 'var(--color-success)' : 'var(--color-danger)' }}>{simAvg.toFixed(1)}%</span></>)}
         </span>
@@ -1760,7 +1760,7 @@ function ProductColumn({ items, height = 272, fill, reviews, sales, feePct, head
       {simulate && hasOverrides && (
         <button onClick={() => setOverrides({})} aria-label="Reset simulated prices" title="Reset simulated prices"
           className="ml-auto shrink-0 w-7 h-7 rounded-lg flex items-center justify-center"
-          style={{ background: 'rgba(0,0,0,0.06)', color: '#374151' }}>
+          style={{ background: 'rgba(0,0,0,0.06)', color: 'var(--color-ink-label)' }}>
           <RotateCcw size={14} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} />
         </button>
       )}
@@ -1777,7 +1777,7 @@ function ProductColumn({ items, height = 272, fill, reviews, sales, feePct, head
     </>
   );
 
-  const empty = <p className="text-xs text-gray-400 italic">No matches</p>;
+  const empty = <p className="text-xs text-gray-400 uppercase">No matches</p>;
 
   return (
     <div className="flex-1 min-w-0">
@@ -1848,7 +1848,7 @@ function MarginBadges({ items, atRisk, atRiskPct, uncosted, week, paymentFees, b
       ))}
       {atRisk !== undefined && atRisk > 0 && (
         <span className="text-xs font-bold px-2 py-0.5 rounded-lg uppercase"
-          style={{ background: 'rgba(220,38,38,0.10)', border: '1px solid rgba(220,38,38,0.25)', color: '#991b1b', fontVariantNumeric: 'tabular-nums' }}
+          style={{ background: 'rgba(220,38,38,0.10)', border: '1px solid rgba(220,38,38,0.25)', color: 'var(--color-danger-deep)', fontVariantNumeric: 'tabular-nums' }}
           title={`Weekly profit below the ${bands.green}% target margin, summed across every under-target product in this category${week ? ` — sales week ${week}` : ''}`}>
           ~${Math.round(atRisk)}/wk at risk{atRiskPct !== undefined && atRiskPct > 0 ? ` · ${atRiskPct.toFixed(1)}% of sales` : ''}
         </span>
@@ -2122,8 +2122,8 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
         return (
           <button key={key} role="tab" aria-selected={selected} onClick={() => setCostingCat(key)}
             className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
-            style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: selected ? '#1f2937' : '#374151', fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em',
-              ...(selected ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' } : {}) }}>
+            style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em',
+              ...(selected ? glassSelectedStyle : {}) }}>
             <WidgetIcon name={key} chip={28} glyph={17} />
             <span className="truncate">{label}</span>
             <span className="text-xs text-gray-400" style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</span>
@@ -2176,14 +2176,14 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
           <div style={{ display: supplierTab === 'invoices' ? 'none' : 'block' }}>
           <PackChangeBanner packChanges={priceDrift?.packChanges ?? []} unmappedSkus={priceDrift?.unmappedSkus ?? []} onAddSku={handleAddSku} />
           {firstLoad ? (
-            <p className="text-xs text-gray-400 italic">Baseline saved — ingredient changes appear from tomorrow.</p>
+            <p className="text-xs text-gray-400 uppercase">Baseline saved — ingredient changes appear from tomorrow.</p>
           ) : ingredientChanges.length === 0 ? (
-            <p className="text-xs text-gray-400 italic">No ingredient data yet — sync will populate this shortly.</p>
+            <p className="text-xs text-gray-400 uppercase">No ingredient data yet — sync will populate this shortly.</p>
           ) : (
             <>
               <div className="flex items-center gap-2 mb-2 shrink-0">
                 {changedCount > 0 && (
-                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-full shrink-0 uppercase" style={{ background: 'var(--color-brand-peach)', color: 'var(--color-brand-bark-soft)' }}>
+                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-full shrink-0 uppercase" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-ink-label)' }}>
                     {changedCount} price {changedCount === 1 ? 'change' : 'changes'}
                   </span>
                 )}
@@ -2191,7 +2191,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
                   value={priceQuery}
                   onChange={e => setPriceQuery(e.target.value)}
                   placeholder="SEARCH INGREDIENT OR SUPPLIER"
-                  className="flex-1 min-w-0 text-xs px-3 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all"
+                  className="flex-1 min-w-0 text-xs px-3 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
                   style={{ height: `${SKU_ROW_H}px`, background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }}
                 />
                 <span className="text-xs text-gray-400 whitespace-nowrap shrink-0 uppercase">
@@ -2202,18 +2202,18 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
                 <div className="absolute inset-0 pointer-events-none z-10" style={{ maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK, background: 'transparent' }} />
                 <div className="no-scrollbar h-full overflow-y-scroll pr-1" style={{ paddingTop: '10px', paddingBottom: '10px' }}>
                   {filteredCount === 0 ? (
-                    <p className="text-xs text-gray-400 italic">No matches for &ldquo;{priceQuery.trim()}&rdquo;.</p>
+                    <p className="text-xs text-gray-400 uppercase">No matches for &ldquo;{priceQuery.trim()}&rdquo;.</p>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 content-start">
                       {supplierGroups.map(group => {
                         const changeCount = group.items.filter(i => i.delta !== undefined).length;
                         const open = isSearching || openSuppliers.has(group.supplier);
-                        const tileStyle = { minHeight: '60px', ...glassTileStyle };
+                        const tileStyle = { minHeight: '62px', ...glassTileStyle };
                         return (
                           <div key={group.supplier} className={open ? 'md:col-span-2' : ''}>
                             <div onClick={() => toggleSupplier(group.supplier)} role="button" className="rounded-2xl cursor-pointer flex items-center gap-3 px-3 py-2.5" style={tileStyle}>
                               <SupplierIcon name={group.supplier} />
-                              <span className="flex-1 min-w-0 text-sm font-normal uppercase truncate text-gray-800" style={{ fontFamily: '"stolzl", sans-serif' }}>{group.supplier}</span>
+                              <span className="flex-1 min-w-0 text-sm font-normal uppercase truncate text-gray-800" style={{ fontFamily: 'var(--font-display)' }}>{group.supplier}</span>
                               {changeCount > 0 && (
                                 <span className="flex items-center justify-center rounded-full font-bold" style={{ minWidth: '22px', height: '22px', padding: '0 6px', background: 'var(--color-brand-peach)', color: '#333', fontSize: '11px', flexShrink: 0 }}>{changeCount}</span>
                               )}
@@ -2293,7 +2293,7 @@ function UpdateWidget({ tasks, onAddTask, onAddSubtask, onToggleSubtask, onToggl
       <div className="rounded-2xl p-3 mb-4" style={{ ...TILE_STYLE }}>
         <div className="flex items-center gap-2">
           <TigerLogo size={18} />
-          <span className="text-xs font-bold tracking-widest uppercase" style={{ fontFamily: '"stolzl", sans-serif', color: 'var(--color-ink-label)' }}>TIGER OS</span>
+          <span className="text-xs font-bold tracking-widest uppercase" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>TIGER OS</span>
           <button onClick={() => setShowVer(v => !v)} className="ml-auto tabular-nums" style={btnChip(showVer)} title="Tap for what's new">
             {VERSION}
             <span style={{ fontSize: '8px', opacity: 0.7 }}>{showVer ? '▲' : '▼'}</span>
@@ -2331,14 +2331,14 @@ function UpdateWidget({ tasks, onAddTask, onAddSubtask, onToggleSubtask, onToggl
         <div className="flex gap-2 mb-2">
           <input value={newTaskText} onChange={e => setNewTaskText(e.target.value.toUpperCase())} autoFocus
             onKeyDown={e => { if (e.key === 'Enter') submitTask(); if (e.key === 'Escape') { setAddingTask(false); setNewTaskText(''); } }}
-            placeholder="NEW TASK..." className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+            placeholder="NEW TASK" className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
           <button onClick={submitTask} disabled={!newTaskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>Add</button>
           <button onClick={() => { setAddingTask(false); setNewTaskText(''); }} className="text-gray-400 hover:text-gray-600 transition-colors text-lg leading-none shrink-0">&times;</button>
         </div>
       )}
 
       <div className="space-y-2">
-        {tasks.length === 0 ? <p className="text-sm text-gray-400 italic">No tasks yet — add one above.</p> : (
+        {tasks.length === 0 ? <p className="text-sm text-gray-400 uppercase">No tasks yet — add one above.</p> : (
           tasks.map(task => {
             const isOpen = expanded.has(task.id);
             const subDone = task.subtasks.filter(s => s.checked).length;
@@ -2364,7 +2364,7 @@ function UpdateWidget({ tasks, onAddTask, onAddSubtask, onToggleSubtask, onToggl
                       <div className="flex gap-2 mt-1">
                         <input value={newSubText} onChange={e => setNewSubText(e.target.value.toUpperCase())} autoFocus
                           onKeyDown={e => { if (e.key === 'Enter') submitSub(task.id); if (e.key === 'Escape') { setAddingSubFor(null); setNewSubText(''); } }}
-                          placeholder="NEW SUBTASK..." className="flex-1 min-w-0 text-xs px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+                          placeholder="NEW SUBTASK" className="flex-1 min-w-0 text-xs px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
                         <button onClick={() => submitSub(task.id)} disabled={!newSubText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>Add</button>
                         <button onClick={() => { setAddingSubFor(null); setNewSubText(''); }} className="text-gray-400 hover:text-gray-600 transition-colors text-lg leading-none shrink-0">&times;</button>
                       </div>
@@ -3110,13 +3110,13 @@ export default function Home() {
   };
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #fef9f0 50%, #f0fff4 100%)' }}>
+    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--app-bg)' }}>
       <p className="text-gray-400 text-xs tracking-widest uppercase animate-pulse">Loading...</p>
     </div>
   );
 
   if (!data) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-center" style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #fef9f0 50%, #f0fff4 100%)' }}>
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-center" style={{ background: 'var(--app-bg)' }}>
       <p className="text-gray-500 text-sm">Couldn&apos;t load — check your connection.</p>
       <button onClick={() => window.location.reload()} style={BTN_PRIMARY}>Reload</button>
     </div>
@@ -3178,7 +3178,7 @@ export default function Home() {
   const CATEGORIES = ['Coffee', 'Food', 'Sweets', 'Retail', 'Vending', 'Uncategorised'];
 
   return (
-    <div className="min-h-screen text-gray-900 dashboard-unbold" style={{ background: 'linear-gradient(135deg, #e8eeff 0%, #fff8f0 40%, #f0fdf4 100%)' }}>
+    <div className="min-h-screen text-gray-900 dashboard-unbold" style={{ background: 'var(--app-bg)' }}>
       <div style={{ position: 'fixed', top: '-10%', right: '-5%', width: '400px', height: '400px', background: 'radial-gradient(circle, rgba(251,146,60,0.18) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
       <div style={{ position: 'fixed', bottom: '-10%', left: '-5%', width: '500px', height: '500px', background: 'radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
       <div style={{ position: 'fixed', top: '40%', left: '30%', width: '300px', height: '300px', background: 'radial-gradient(circle, rgba(34,197,94,0.08) 0%, transparent 70%)', borderRadius: '50%', pointerEvents: 'none' }} />
@@ -3189,9 +3189,9 @@ export default function Home() {
           <h1 className="text-4xl font-bold tracking-tight text-gray-900" style={{ fontFamily: '"bodoni-pt-variable", "Bodoni 72", "Bodoni MT", Georgia, serif', fontWeight: 700, fontStyle: 'italic', fontVariationSettings: "'opsz' 18, 'wght' 700" }}>
             TIGER <span style={{ color: 'var(--color-brand-peach)' }}>OS</span>
           </h1>
-          <p className="text-xs text-gray-500 mt-1 uppercase tracking-widest" style={{ fontFamily: '"stolzl", sans-serif' }}>{data.dateStr}</p>
-          <p className="text-xs text-gray-400 mt-0.5 uppercase tracking-widest" style={{ fontFamily: '"stolzl", sans-serif' }}><WeatherLine text={data.weather} /></p>
-          <Greeting className="text-xs text-gray-500 mt-1 uppercase tracking-widest" style={{ fontFamily: '"stolzl", sans-serif' }} />
+          <p className="text-xs text-gray-500 mt-1 uppercase tracking-widest" style={{ fontFamily: 'var(--font-display)' }}>{data.dateStr}</p>
+          <p className="text-xs text-gray-400 mt-0.5 uppercase tracking-widest" style={{ fontFamily: 'var(--font-display)' }}><WeatherLine text={data.weather} /></p>
+          <Greeting className="text-xs text-gray-500 mt-1 uppercase tracking-widest" style={{ fontFamily: 'var(--font-display)' }} />
         </div>
         <img src="/logo.png" alt="G'Day Tiger" style={{ width: '56px', height: '56px', objectFit: 'contain', flexShrink: 0, filter: 'drop-shadow(0px 4px 12px rgba(0,0,0,0.3))' }} />
       </div>
@@ -3400,7 +3400,7 @@ export default function Home() {
         {/* THE WEEK AHEAD */}
         <Card icon={<WidgetIcon name="week" chip={28} glyph={17} />} title="The Week Ahead">
           <div className="space-y-2">
-            {shifts.length === 0 ? <p className="text-sm text-gray-400 italic">No shifts found</p> : (
+            {shifts.length === 0 ? <p className="text-sm text-gray-400 uppercase">No shifts found</p> : (
               shifts.map(shift => (
                 <DroppableDay key={shift.date} date={shift.date}>
                   {(isOver) => (
@@ -3450,7 +3450,7 @@ export default function Home() {
                   const editing = editingQtyId === item.id;
                   return (
                     <SwipeToDelete key={item.id} onDelete={() => deleteShopping(item.id)}>
-                    <div className="group flex items-center gap-3 px-3 py-2.5" style={{ minHeight: '54px' }}>
+                    <div className="group flex items-center gap-3 px-3 py-2.5" style={{ minHeight: '62px' }}>
                       <div onClick={() => toggleShopping(item.id, !item.checked)} className="shrink-0 w-4 h-4 rounded flex items-center justify-center cursor-pointer" style={{ background: item.checked ? 'var(--color-brand-peach)' : 'rgba(255,255,255,0.6)', border: item.checked ? '1.5px solid var(--color-brand-peach)' : '1.5px solid rgba(0,0,0,0.15)' }}>
                         {item.checked && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4L3.5 6.5L9 1" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
                       </div>
@@ -3461,11 +3461,11 @@ export default function Home() {
                           onKeyDown={e => { if (e.key === 'Enter') saveShoppingQty(item.id, name); if (e.key === 'Escape') setEditingQtyId(null); }}
                           onBlur={() => saveShoppingQty(item.id, name)}
                           aria-label="Quantity"
-                          className="w-14 text-sm text-center px-1 py-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-300 shrink-0" style={{ background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(0,0,0,0.12)' }} />
+                          className="w-14 text-sm text-center px-1 py-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] shrink-0" style={{ background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(0,0,0,0.12)' }} />
                       ) : (
                         <button onClick={() => { setEditingQtyId(item.id); setEditingQtyVal(String(qty)); }} className={`shrink-0 text-sm font-semibold tabular-nums px-2 py-1 rounded-lg transition-colors ${item.checked ? 'text-gray-300' : 'text-gray-400 hover:text-gray-600'}`} title="Change quantity" style={{ background: 'rgba(0,0,0,0.04)' }}>×{qty}</button>
                       )}
-                      <button onClick={e => { e.stopPropagation(); deleteShopping(item.id); }} className="shrink-0 leading-none text-gray-200 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" aria-label="Delete" title="Delete"><X size={14} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+                      <button onClick={e => { e.stopPropagation(); deleteShopping(item.id); }} className="shrink-0 leading-none text-gray-200 hover:text-[color:var(--color-danger)] transition-colors opacity-0 group-hover:opacity-100" aria-label="Delete" title="Delete"><X size={14} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
                     </div>
                     </SwipeToDelete>
                   );
@@ -3474,10 +3474,10 @@ export default function Home() {
                 <div className="flex items-center gap-2 pt-1">
                   <input value={newShoppingText} onChange={e => setNewShoppingText(e.target.value.toUpperCase())} autoFocus
                     onKeyDown={e => { if (e.key === 'Enter') addShopping(newShoppingText, newShoppingQty); if (e.key === 'Escape') { setAddingShopping(false); setNewShoppingText(''); setNewShoppingQty(1); } }}
-                    placeholder="ADD ITEM..." className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+                    placeholder="ADD ITEM" className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
                   <input type="number" min={1} value={newShoppingQty} onChange={e => setNewShoppingQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
                     onKeyDown={e => { if (e.key === 'Enter') addShopping(newShoppingText, newShoppingQty); }}
-                    aria-label="Quantity" title="Quantity" className="w-12 text-sm text-center px-1 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-300 shrink-0" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+                    aria-label="Quantity" title="Quantity" className="w-12 text-sm text-center px-1 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] shrink-0" style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
                   <button onClick={() => addShopping(newShoppingText, newShoppingQty)} disabled={!newShoppingText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>ADD</button>
                   <button onClick={() => { setAddingShopping(false); setNewShoppingText(''); setNewShoppingQty(1); }} className="text-gray-400 hover:text-gray-600 transition-colors text-lg leading-none shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
                 </div>
@@ -3485,7 +3485,7 @@ export default function Home() {
                 <textarea
                   onClick={() => { setAddingShopping(true); }}
                   readOnly
-                  placeholder="ADD ITEM..."
+                  placeholder="ADD ITEM"
                   rows={1}
                   className="w-full rounded-2xl px-4 py-3 text-sm text-gray-800 placeholder-gray-400 uppercase resize-none focus:outline-none cursor-text"
                   style={{ ...TILE_STYLE, minHeight: '62px' }}
@@ -3548,8 +3548,8 @@ export default function Home() {
                 return (
                   <button key={key} role="tab" aria-selected={selected} onClick={() => setSocialTab(key)}
                     className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
-                    style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em',
-                      ...(selected ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' } : {}) }}>
+                    style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em',
+                      ...(selected ? glassSelectedStyle : {}) }}>
                     <WidgetIcon name={key} chip={28} glyph={17} />
                     <span className="truncate">{label}</span>
                     {count !== undefined && <span className="text-xs text-gray-400" style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</span>}
@@ -3591,8 +3591,8 @@ export default function Home() {
                 return (
                   <button key={key} role="tab" aria-selected={selected} onClick={() => setSupplierTab(key)}
                     className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
-                    style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em',
-                      ...(selected ? { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' } : {}) }}>
+                    style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em',
+                      ...(selected ? glassSelectedStyle : {}) }}>
                     {icon}
                     <span className="truncate">{label}</span>
                     {count !== undefined && <span className="text-xs text-gray-400" style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</span>}

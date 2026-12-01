@@ -12,11 +12,11 @@ import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPr
 
 type Data = { reviews: GoogleReviewsPayload | null; menu: MenuSyncPayload | null; rules?: ReplyRule[] } | null;
 
-const label: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
+const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
 // Default TigerOS tile: 62px min height, rounded-2xl.
 const TILE_H = '62px';
 const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px', minHeight: TILE_H };
-const muted: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', color: 'var(--color-ink-muted)' };
+const muted: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', color: 'var(--color-ink-muted)' };
 const btn: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
 const ghost: React.CSSProperties = glassButtonStyle;
 const chip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyle, ...glassButtonActiveStyle } : glassButtonStyle);
@@ -253,7 +253,7 @@ export default function GoogleReviewsCard({ active, onCount }: { active: boolean
               </div>
               <div className="text-sm" style={{ color: r.comment ? undefined : 'var(--color-ink-muted)' }}>{r.comment || 'Stars only, no text'}</div>
               {r.offMenu?.length > 0 && (
-                <div className="text-[11px] font-semibold px-2 py-1 rounded-lg self-start" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-brand-bark)' }}>
+                <div className="text-[11px] font-semibold px-2 py-1 rounded-lg self-start" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-ink-label)' }}>
                   Not on the menu: {r.offMenu.join(', ')}
                 </div>
               )}
@@ -261,14 +261,14 @@ export default function GoogleReviewsCard({ active, onCount }: { active: boolean
                 value={text}
                 onChange={e => setDrafts(prev => ({ ...prev, [r.name]: e.target.value }))}
                 rows={Math.min(6, Math.max(2, Math.ceil(text.length / 60)))}
-                className="w-full text-sm rounded-xl px-3 py-2 normal-case focus:outline-none focus:ring-2 focus:ring-orange-300"
+                className="w-full text-sm rounded-xl px-3 py-2 normal-case focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]"
                 style={{ background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(0,0,0,0.1)' }}
                 aria-label={`Reply to ${r.reviewer}`}
               />
               <input
                 value={notes[r.name] ?? ''}
                 onChange={e => setNotes(prev => ({ ...prev, [r.name]: e.target.value }))}
-                placeholder="Note for a redraft — general preferences are remembered for future replies"
+                placeholder="NOTE FOR A REDRAFT — GENERAL PREFERENCES ARE REMEMBERED"
                 className="w-full text-xs rounded-xl px-3 py-2 normal-case focus:outline-none"
                 style={{ background: 'rgba(255,255,255,0.6)', border: '1px solid rgba(0,0,0,0.06)' }}
               />

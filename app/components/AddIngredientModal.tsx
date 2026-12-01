@@ -180,7 +180,7 @@ export default function AddIngredientModal({
 
   if (!open) return null;
 
-  const inputCls = 'w-full text-sm px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all';
+  const inputCls = 'w-full text-sm px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all';
   const inputStyle = { background: 'rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.1)' } as const;
 
   return (
@@ -224,7 +224,7 @@ export default function AddIngredientModal({
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') runSearch(); }}
-                  placeholder="e.g. Bacon"
+                  placeholder="E.G. BACON"
                   autoFocus
                   className={inputCls}
                   style={inputStyle}
@@ -238,12 +238,12 @@ export default function AddIngredientModal({
               </div>
             </div>
 
-            {searchError && <p className="text-xs text-red-600">{searchError}</p>}
+            {searchError && <p className="text-xs text-[color:var(--color-danger)]">{searchError}</p>}
 
             {/* Step 2 — matches */}
             {searched && !searchError && (
               matches.length === 0 ? (
-                <p className="text-xs text-gray-500 italic">
+                <p className="text-xs text-gray-500 uppercase">
                   {note
                     ? 'Invoice cache is still being built — try again shortly, or add it manually below.'
                     : <>No invoice match for &ldquo;{query.trim()}&rdquo; in recent invoices. You can still add it manually below.</>}
@@ -270,7 +270,7 @@ export default function AddIngredientModal({
                       </div>
                       <div className="flex items-baseline justify-between gap-2 mt-0.5">
                         <span className="text-xs text-gray-600 truncate">{titleCase(query.trim())}</span>
-                        <span className="text-sm font-bold shrink-0" style={{ color: 'var(--color-brand-bark-soft)', fontVariantNumeric: 'tabular-nums' }}>
+                        <span className="text-sm font-bold shrink-0" style={{ color: 'var(--color-ink-label)', fontVariantNumeric: 'tabular-nums' }}>
                           ${m.suggestedPrice.toFixed(2)}{m.suggestedUnit ? ` /${m.suggestedUnit}` : ''}
                         </span>
                       </div>
@@ -295,11 +295,11 @@ export default function AddIngredientModal({
                   </div>
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-gray-500">Unit / pack</label>
-                    <input value={unit} onChange={e => setUnit(e.target.value)} placeholder="e.g. kg, 5kg box" className={`${inputCls} mt-1`} style={inputStyle} />
+                    <input value={unit} onChange={e => setUnit(e.target.value)} placeholder="E.G. KG, 5KG BOX" className={`${inputCls} mt-1`} style={inputStyle} />
                   </div>
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-gray-500">Supplier</label>
-                    <input value={supplier} onChange={e => setSupplier(e.target.value)} placeholder="e.g. 5Ways" className={`${inputCls} mt-1`} style={inputStyle} />
+                    <input value={supplier} onChange={e => setSupplier(e.target.value)} placeholder="E.G. 5WAYS" className={`${inputCls} mt-1`} style={inputStyle} />
                   </div>
                 </div>
 
@@ -349,7 +349,7 @@ export default function AddIngredientModal({
                   </div>
                 </div>
 
-                {error && <p className="text-xs text-red-600">{error}</p>}
+                {error && <p className="text-xs text-[color:var(--color-danger)]">{error}</p>}
 
                 <button
                   onClick={submit}
