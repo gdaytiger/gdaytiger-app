@@ -21,7 +21,7 @@ import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
-import { glassTileStyle, glassStrongStyle, glassPeachStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from './lib/theme';
+import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
 
 // Blended "True Payment Cost" — Square processing fees as a % of total revenue,
@@ -1241,12 +1241,15 @@ function DriftChip({ drift }: { drift: DriftWarning }) {
 // One collapsible tile per supplier, listing invoice lines the scanner couldn't
 // map to a tracked ingredient cell. Collapsed by default to keep the widget tidy;
 // the count sits on the header so you can see how many are waiting without opening.
+// NEW SKU tiles + the Supplier Prices search bar share one row height.
+const SKU_ROW_H = 40;
+
 function UnmappedSkuTile({ supplier, skus, onAddSku }: { supplier: string; skus: UnmappedSku[]; onAddSku: (sku: UnmappedSku) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-2xl overflow-hidden"
-      style={{ ...glassPeachStyle }}>
-      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2 px-3 py-2 select-none">
+      style={{ ...glassTileStyle, background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' }}>
+      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2 px-3 select-none" style={{ height: `${SKU_ROW_H}px` }}>
         <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--color-brand-peach-soft)', color: 'var(--color-brand-bark)' }}>
           new sku
         </span>
@@ -2187,9 +2190,9 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
                 <input
                   value={priceQuery}
                   onChange={e => setPriceQuery(e.target.value)}
-                  placeholder="SEARCH INGREDIENT OR SUPPLIER..."
-                  className="flex-1 min-w-0 text-xs px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all"
-                  style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }}
+                  placeholder="SEARCH INGREDIENT OR SUPPLIER"
+                  className="flex-1 min-w-0 text-xs px-3 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-orange-300 transition-all"
+                  style={{ height: `${SKU_ROW_H}px`, background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }}
                 />
                 <span className="text-xs text-gray-400 whitespace-nowrap shrink-0 uppercase">
                   {priceQuery.trim() ? `${filteredCount} of ${ingredientChanges.length}` : `${ingredientChanges.length} tracked`}
