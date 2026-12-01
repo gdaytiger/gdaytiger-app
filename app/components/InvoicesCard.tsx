@@ -36,6 +36,8 @@ type LogItem = {
 };
 
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
+// Same highlight as the selected Prices / Invoices tab above
+const SELECTED: React.CSSProperties = { background: 'rgba(251,205,173,0.12)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)' };
 // Matches the Prices / Invoices tab labels above
 const BTN_TEXT: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', letterSpacing: '0.04em' };
 const MAX_EDGE = 2200;      // px — plenty for handwriting, keeps uploads ~0.5MB
@@ -204,7 +206,7 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
           <div className="grid grid-cols-3 gap-2">
             <button type="button" onClick={startScan} disabled={scanning || scanner?.online === false}
               className="rounded-2xl px-2 py-4 flex flex-col items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
-              style={{ ...glassTileStyle, ...glassButtonPrimaryStyle, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
+              style={{ ...glassTileStyle, ...SELECTED, color: 'var(--color-ink-label)', opacity: scanner?.online === false ? 0.55 : 1 }}>
               <ScanLine size={28} strokeWidth={2} aria-hidden />
               <span className="text-sm font-semibold flex items-center gap-1.5" style={BTN_TEXT}>
                 {scanning ? 'SCANNING…' : 'SCAN'}
