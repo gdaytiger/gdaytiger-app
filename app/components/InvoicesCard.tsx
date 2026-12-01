@@ -67,7 +67,6 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
   const [log, setLog] = useState<LogItem[] | null>(null);
   const [logError, setLogError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [fixing, setFixing] = useState<number | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [scanner, setScanner] = useState<{ online: boolean; host?: string } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -246,11 +245,8 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
               <Pill tone="danger">{needsCheck.length}</Pill>
             </div>
             {needsCheck.map(i => (
-              <div key={i.row} className="rounded-2xl p-3 flex flex-col gap-2" style={glassTileStyle}>
-                <LogLine item={i} />
-                {fixing === i.row
-                  ? <FixForm item={i} onDone={() => { setFixing(null); loadLog(); }} onCancel={() => setFixing(null)} />
-                  : <button type="button" className="self-start text-xs" style={glassButtonStyle} onClick={() => setFixing(i.row)}>Fix & re-send</button>}
+              <div key={i.row} className="rounded-2xl p-3" style={glassTileStyle}>
+                <FixForm item={i} onDone={loadLog} />
               </div>
             ))}
           </div>
@@ -329,34 +325,16 @@ function LogRow({ item }: { item: LogItem }) {
     : <div className={cls} style={style}>{body}</div>;
 }
 
-function LogLine({ item }: { item: LogItem }) {
-  return (
-    <div className="flex items-start gap-2">
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">
-          {item.supplier} <span style={{ color: 'var(--color-ink-label)' }}>#{item.invoiceNumber || '?'}</span>
-        </div>
-        <div className="text-xs" style={{ color: 'var(--color-ink-label)' }}>
-          {item.invoiceDate || 'no date'}
-          {item.total != null && ` · $${item.total.toFixed(2)}`}
-          {item.payment === 'account' ? ' · on account' : item.payment === 'paid' ? ' · paid' : ''}
-          {` · ${item.source} ${item.processed}`}
-        </div>
-        {item.flags.map(f => <div key={f} className="text-xs" style={{ color: 'var(--color-warning)' }}>⚠ {f}</div>)}
-      </div>
-      {item.status === 'corrected' && <Pill tone="success">Fixed</Pill>}
-      {item.driveUrl && <a href={item.driveUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in Drive"><ExternalLink size={14} style={{ color: 'var(--color-ink-label)' }} /></a>}
-    </div>
-  );
-}
-
-function FixForm({ item, onDone, onCancel }: { item: LogItem; onDone: () => void; onCancel: () => void }) {
-  const [supplier, setSupplier] = useState(item.supplier);
-  const [invoiceNumber, setInvoiceNumber] = useState(item.invoiceNumber);
+// The three fields that make up the email subject — edit and re-send. All caps, as stored.
+const FIELD_LABEL: React.CSSProperties = { fontFamily: '"stolzl", sans-serif', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
+function FixForm({ item, onDone }: { item: LogItem; onDone: () => void }) {
+  const up = (v: string) => v.toUpperCase();
+  const [supplier, setSupplier] = useState(up(item.supplier));
+  const [invoiceNumber, setInvoiceNumber] = useState(up(item.invoiceNumber));
   const [invoiceDate, setInvoiceDate] = useState(item.invoiceDate);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const input = 'w-full rounded-xl px-3 py-2 text-sm bg-white/70 border border-white';
+  const input = 'w-full mt-1 rounded-xl px-3 py-2 text-sm font-semibold uppercase bg-white/70 border border-white text-gray-800';
 
   const save = async () => {
     setSaving(true);
@@ -365,7 +343,7 @@ function FixForm({ item, onDone, onCancel }: { item: LogItem; onDone: () => void
       const r = await fetch('/api/invoice-inbox', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ row: item.row, supplier, invoiceNumber, invoiceDate }),
+        body: JSON.stringify({ row: item.row, supplier: up(supplier.trim()), invoiceNumber: up(invoiceNumber.trim()), invoiceDate: invoiceDate.trim() }),
       });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'failed');
@@ -378,22 +356,21 @@ function FixForm({ item, onDone, onCancel }: { item: LogItem; onDone: () => void
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="text-xs" style={{ color: 'var(--color-ink-label)' }}>Supplier (as you want it in the subject)
-        <input className={input} value={supplier} onChange={e => setSupplier(e.target.value)} />
+      <label style={FIELD_LABEL}>Supplier
+        <input className={input} value={supplier} onChange={e => setSupplier(up(e.target.value))} />
       </label>
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs" style={{ color: 'var(--color-ink-label)' }}>Invoice number
-          <input className={input} value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} />
+        <label style={FIELD_LABEL}>Invoice number
+          <input className={input} value={invoiceNumber} onChange={e => setInvoiceNumber(up(e.target.value))} />
         </label>
-        <label className="text-xs" style={{ color: 'var(--color-ink-label)' }}>Date (dd/mm/yyyy)
-          <input className={input} value={invoiceDate} inputMode="numeric" placeholder="27/11/2026" onChange={e => setInvoiceDate(e.target.value)} />
+        <label style={FIELD_LABEL}>Date
+          <input className={input} value={invoiceDate} inputMode="numeric" placeholder="DD/MM/YYYY" onChange={e => setInvoiceDate(e.target.value)} />
         </label>
       </div>
-      {err && <p className="text-xs" style={{ color: 'var(--color-danger)' }}>{err}</p>}
-      <div className="flex gap-2">
-        <button type="button" disabled={saving} onClick={save} style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>{saving ? 'Sending…' : 'Save & re-send'}</button>
-        <button type="button" disabled={saving} onClick={onCancel} style={glassButtonStyle}>Cancel</button>
-      </div>
+      {err && <p className="text-xs uppercase" style={{ color: 'var(--color-danger)' }}>{err}</p>}
+      <button type="button" disabled={saving} onClick={save} className="self-start" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>
+        {saving ? 'SENDING…' : 'SAVE & RE-SEND'}
+      </button>
     </div>
   );
 }
