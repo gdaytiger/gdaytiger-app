@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, FileUp, ScanLine, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
-import { glassTileStyle, glassButtonStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
+import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 
 // INVOICES tab of the Suppliers widget — scan, snap, drop or upload an invoice; Apps Script reads it with
@@ -65,6 +65,7 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
   const [logError, setLogError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [fixing, setFixing] = useState<number | null>(null);
+  const [showLog, setShowLog] = useState(false);
   const [scanner, setScanner] = useState<{ online: boolean; host?: string } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<HTMLInputElement>(null);
@@ -252,19 +253,23 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
           </div>
         )}
 
-        {/* History */}
-        <div className="rounded-2xl p-4 flex flex-col gap-3" style={glassTileStyle}>
-          <div className="flex items-center gap-2">
-            <span className="text-xs tracking-widest uppercase" style={LABEL}>Recent</span>
-            <button type="button" className="ml-auto" onClick={loadLog} aria-label="Refresh" style={glassButtonStyle}>
-              <RefreshCw size={13} strokeWidth={2.25} aria-hidden />
-            </button>
+        {/* Log — tucked away like The Document's log */}
+        {logError && <p className="text-sm text-center" style={{ color: 'var(--color-danger)' }}>Couldn&apos;t load the log: {logError}</p>}
+        {log && log.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-center gap-2">
+              <button type="button" onClick={() => setShowLog(v => !v)} style={showLog ? { ...glassButtonStyle, ...glassButtonActiveStyle } : glassButtonStyle}>
+                {showLog ? 'HIDE LOG' : `SHOW LOG (${log.length})`}
+              </button>
+              {showLog && (
+                <button type="button" onClick={loadLog} aria-label="Refresh" style={glassButtonStyle}>
+                  <RefreshCw size={13} strokeWidth={2.25} aria-hidden />
+                </button>
+              )}
+            </div>
+            {showLog && log.map(i => <LogRow key={i.row} item={i} />)}
           </div>
-          {logError && <p className="text-sm" style={{ color: 'var(--color-danger)' }}>Couldn&apos;t load: {logError}</p>}
-          {!log && !logError && <p className="text-sm" style={{ color: 'var(--color-ink-muted)' }}>Loading…</p>}
-          {log && log.length === 0 && <p className="text-sm" style={{ color: 'var(--color-ink-muted)' }}>Nothing yet.</p>}
-          {log?.map(i => <div key={i.row} className="py-2 border-b last:border-b-0" style={{ borderColor: 'rgba(0,0,0,0.06)' }}><LogLine item={i} /></div>)}
-        </div>
+        )}
     </div>
   );
 }
@@ -291,6 +296,34 @@ function JobRow({ job }: { job: Job }) {
       {job.driveUrl && <a href={job.driveUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in Drive"><ExternalLink size={14} style={{ color: 'var(--color-ink-label)' }} /></a>}
     </div>
   );
+}
+
+// One invoice per tile, same shape as The Document's log rows. Tap → the PDF in Drive.
+function LogRow({ item }: { item: LogItem }) {
+  const meta = [
+    item.invoiceDate || 'no date',
+    item.payment === 'account' ? 'on account' : item.payment === 'paid' ? 'paid' : '',
+    item.source,
+    item.status === 'corrected' ? 'fixed' : '',
+    item.flags.length ? `⚠ ${item.flags.length > 1 ? item.flags.length + ' checks' : item.flags[0]}` : '',
+  ].filter(Boolean).join(' · ');
+  const body = (
+    <>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold text-gray-800 uppercase truncate">{item.supplier} #{item.invoiceNumber || '?'}</div>
+        <div className="text-xs text-gray-400 truncate">{meta}</div>
+      </div>
+      <span className="text-sm font-bold tabular-nums shrink-0" style={{ color: 'var(--color-ink-label)' }}>
+        {item.total != null ? `$${item.total.toFixed(2)}` : '—'}
+      </span>
+      {item.driveUrl && <ExternalLink size={13} strokeWidth={2.25} aria-hidden className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--color-ink-muted)' }} />}
+    </>
+  );
+  const cls = 'group flex items-center gap-3 px-3 rounded-2xl';
+  const style = { ...glassTileStyle, minHeight: '62px' };
+  return item.driveUrl
+    ? <a href={item.driveUrl} target="_blank" rel="noopener noreferrer" className={`${cls} cursor-pointer`} style={style}>{body}</a>
+    : <div className={cls} style={style}>{body}</div>;
 }
 
 function LogLine({ item }: { item: LogItem }) {
