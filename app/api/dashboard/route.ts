@@ -5,6 +5,7 @@ import { loadCleanOpenCount } from '@/app/lib/theDocument';
 import { DAY_PAGES, parseDayTaskBlocks, formatYMD, shiftYMD, STICKY_PREFIX_RE, isReviewPricingTask, shapeSubtasks } from '@/app/lib/dayTasks';
 import { melbNowDate } from '@/app/lib/melbTime';
 import { getWeather } from '@/app/lib/weather';
+import { taskApi, TASKS_ON_SUPABASE, sbGetCheckedState } from '@/app/lib/taskStore';
 
 // Permanent (never-expiring) key in the checked-state JSON for completed [STICKY]
 // tasks. cleanOldDates() in /api/checked-state only strips keys that sort below
@@ -20,6 +21,8 @@ const SHOPPING_PAGE_ID = '3683c99c0e8581c7b19cc2eec6b27b47';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function notionFetch(path: string, method = 'GET', body?: object): Promise<any> {
+  const fromStore = await taskApi(path, method, body); // Supabase tasks (TASKS_BACKEND=supabase)
+  if (fromStore !== undefined) return fromStore;
   // One retry on 5xx/429 — Notion occasionally 502s during Sunday volume and
   // a single retry is enough to get past the blip without making the card
   // appear empty to the user.
@@ -294,7 +297,9 @@ export async function GET() {
 
   // Derived in memory from the single OS-page fetch above — no extra Notion calls.
   const personalTodos = getPersonalTodos(osPageBlocks);
-  const checkedState = getCheckedState(osPageBlocks);
+  const checkedState = TASKS_ON_SUPABASE
+    ? await sbGetCheckedState(shiftYMD(formatYMD(today), -9))
+    : getCheckedState(osPageBlocks);
 
   // Inject any [CARRY] tasks from past days that haven't been checked off yet.
   // Carry if the task ID hasn't been checked on ANY date in the retention window

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 
@@ -44,7 +45,7 @@ function blockText(block: any): string {
 }
 
 async function getBlock(blockId: string) {
-  const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     headers: notionHeaders, cache: 'no-store',
   });
   if (!res.ok) return null;
@@ -54,7 +55,7 @@ async function getBlock(blockId: string) {
 // Write a single plain-text run to the block, keeping its type (to_do keeps its
 // checked flag — Notion merges the fields we omit).
 async function writeBlockText(blockId: string, type: 'to_do' | 'bulleted_list_item', content: string): Promise<boolean> {
-  const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     method: 'PATCH', headers: notionHeaders,
     body: JSON.stringify({ [type]: { rich_text: [{ type: 'text', text: { content } }] } }),
   });
@@ -93,7 +94,7 @@ export async function PATCH(req: NextRequest) {
     const edits: { id: string; type: 'to_do' | 'bulleted_list_item' }[] = [];
     await Promise.all(Object.values(DAY_PAGES).map(async (pageId) => {
       try {
-        const res = await fetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
+        const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
           headers: notionHeaders, cache: 'no-store',
         });
         const data = await res.json();

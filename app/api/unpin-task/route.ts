@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 
@@ -23,7 +24,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Missing blockId or text' }, { status: 400 });
   }
 
-  const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
 import { formatYMD } from '@/app/lib/dayTasks';
 import { melbNowDate } from '@/app/lib/melbTime';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 const PROJECTS_DB_ID = 'f7712afe4c7247d7b1690f2e1ecc1a0d';
@@ -62,7 +63,7 @@ export async function PATCH(req: NextRequest) {
     ? `[STICKY:${todayStr}:${projectId}] ${cleanText}`
     : `[STICKY:${todayStr}] ${cleanText}`;
 
-  const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     method: 'PATCH',
     headers,
     body: JSON.stringify({

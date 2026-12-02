@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
 import { chunkRichText } from '@/app/lib/richTextChunks';
+import { notionTaskFetch } from '@/app/lib/taskStore';
+import { TASKS_ON_SUPABASE } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -93,7 +95,7 @@ async function setContext(blockId: string, text: string): Promise<void> {
   try { context = JSON.parse(existingText || '{}'); } catch { context = {}; }
   context[blockId] = text.trim();
 
-  await fetch(`https://api.notion.com/v1/blocks/${codeBlock.id}`, {
+  await notionTaskFetch(`https://api.notion.com/v1/blocks/${codeBlock.id}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,
@@ -163,7 +165,7 @@ async function getPageChildren(pageId: string): Promise<any[]> {
   let cursor: string | undefined;
   do {
     const url = `https://api.notion.com/v1/blocks/${pageId}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`;
-    const res = await fetch(url, {
+    const res = await notionTaskFetch(url, {
       headers: {
         Authorization: `Bearer ${NOTION_API_KEY}`,
         'Notion-Version': '2022-06-28',
@@ -210,7 +212,7 @@ async function insertTaskBlock(pageId: string, content: string, category: string
         insertAfterId = block.id;
       }
 
-      const res = await fetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
+      const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${NOTION_API_KEY}`,
@@ -226,7 +228,7 @@ async function insertTaskBlock(pageId: string, content: string, category: string
     // Heading not found on this page — fall through to append at end
   }
 
-  const res = await fetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,
@@ -282,7 +284,7 @@ export async function POST(req: NextRequest) {
   // Every other mode — including monthly-sticky — lives on the single page for
   // the picked weekday (sticky tasks are found via the dashboard's cross-page
   // scan regardless of which page they're on, so one copy is enough).
-  const targetPages: string[] = (recurrence === 'monthly')
+  const targetPages: string[] = (recurrence === 'monthly' && !TASKS_ON_SUPABASE)
     ? Object.values(DAY_PAGES)
     : [DAY_PAGES[d.getDay()]];
 

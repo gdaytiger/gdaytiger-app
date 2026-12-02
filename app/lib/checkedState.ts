@@ -1,5 +1,6 @@
 import { melbNowDate } from './melbTime';
 import { chunkRichText } from './richTextChunks';
+import { TASKS_ON_SUPABASE, sbGetCheckedState, sbSetChecked } from './taskStore';
 
 // Daily To Do checked-state — one JSON code block on the OS page, { "YYYY-MM-DD": [blockId…],
 // "_sticky_done": [blockId…] }. Shared by /api/checked-state and THE DOCUMENT's monthly task.
@@ -15,6 +16,8 @@ const notionHeaders = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function getStateBlock(): Promise<{ id: string; state: Record<string, string[]> }> {
+  // Supabase: one row per tick (no shared JSON blob to clobber). Same shape back.
+  if (TASKS_ON_SUPABASE) return { id: 'supabase', state: await sbGetCheckedState(cutoffStr()) };
   const res = await fetch(
     `https://api.notion.com/v1/blocks/${STATE_PARENT_ID}/children?page_size=100`,
     { headers: notionHeaders, cache: 'no-store' }
@@ -78,6 +81,12 @@ async function updateStateBlock(blockId: string, state: Record<string, string[]>
   return res.ok;
 }
 
+function cutoffStr(): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const cutoff = new Date(melbNowDate().getTime() - 8 * 24 * 60 * 60 * 1000);
+  return `${cutoff.getUTCFullYear()}-${pad(cutoff.getUTCMonth() + 1)}-${pad(cutoff.getUTCDate())}`;
+}
+
 export function cleanOldDates(state: Record<string, string[]>): Record<string, string[]> {
   const pad = (n: number) => String(n).padStart(2, '0');
   const cutoff = new Date(melbNowDate().getTime() - 8 * 24 * 60 * 60 * 1000);
@@ -110,6 +119,10 @@ export type SetCheckedResult = { success: boolean; error?: string; attempts?: nu
 // Tick / untick task ids for a date key with a verify-and-retry loop (see the
 // comment in /api/checked-state — Notion has no compare-and-swap).
 export async function setChecked(date: string, ids: string[], checked: boolean): Promise<SetCheckedResult> {
+  if (TASKS_ON_SUPABASE) {
+    try { await sbSetChecked(date, ids, checked); return { success: true, attempts: 1 }; }
+    catch (e) { console.error('checked-state (supabase):', e); return { success: false, error: 'Notion write failed' }; }
+  }
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const { id: stateBlockId, state } = await getStateBlock();
     if (!stateBlockId) return { success: false, error: 'No state block found' };
