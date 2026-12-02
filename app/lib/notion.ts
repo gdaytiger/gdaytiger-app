@@ -1,3 +1,4 @@
+import { taskApi } from './taskStore';
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 const NOTION_VERSION = '2022-06-28';
 
@@ -10,6 +11,9 @@ const NOTION_VERSION = '2022-06-28';
 // degrades gracefully instead of silently blanking.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function notionFetch(path: string, method = 'GET', body?: object): Promise<any> {
+  // Daily To Do tasks answered from Supabase when TASKS_BACKEND=supabase (see taskStore.ts).
+  const fromStore = await taskApi(path, method, body);
+  if (fromStore !== undefined) return fromStore;
   let lastRes: Response | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(`https://api.notion.com/v1${path}`, {

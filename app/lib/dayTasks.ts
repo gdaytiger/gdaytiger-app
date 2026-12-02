@@ -1,3 +1,4 @@
+import { notionTaskFetch } from './taskStore';
 // Shared task-parsing logic used by /api/dashboard and /api/week-tasks.
 // Both routes read the same day-of-week Notion pages and apply the same
 // recurrence rules ([F], [F2], [D], [M], [MD:n], [CARRY], [YYYY-MM-DD]).
@@ -44,7 +45,7 @@ export function shiftYMD(ymd: string, n: number): string {
 
 // Fire-and-forget delete of a stale Notion block (a dated task whose date has passed).
 export function deleteBlock(blockId: string) {
-  fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,

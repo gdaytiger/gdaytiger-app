@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 
@@ -8,7 +9,7 @@ export async function PATCH(req: NextRequest) {
   if (denied) return denied;
   const { blockId, checked } = await req.json();
 
-  const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,

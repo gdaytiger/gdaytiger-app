@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 export async function POST(req: NextRequest) {
   const denied = requireSession(req);
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   if (!projectId || list.length === 0) {
     return NextResponse.json({ error: 'projectId and at least one action required.' }, { status: 400 });
   }
-  await fetch(`https://api.notion.com/v1/blocks/${projectId}/children`, {
+  await notionTaskFetch(`https://api.notion.com/v1/blocks/${projectId}/children`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${NOTION_API_KEY}`, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' },
     body: JSON.stringify({ children: list.map((t) => ({ type: 'to_do', to_do: { rich_text: [{ type: 'text', text: { content: t } }], checked: false } })) }),

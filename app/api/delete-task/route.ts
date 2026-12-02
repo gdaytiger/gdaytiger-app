@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 
@@ -15,7 +16,7 @@ const DAY_PAGES: Record<number, string> = {
 };
 
 function notionDelete(blockId: string) {
-  return fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+  return notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,
@@ -50,7 +51,7 @@ export async function DELETE(req: NextRequest) {
   // which is mirrored across all 7 day pages and must be swept everywhere.
   let raw = '';
   try {
-    const res = await fetch(`https://api.notion.com/v1/blocks/${blockId}`, {
+    const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${blockId}`, {
       headers: {
         Authorization: `Bearer ${NOTION_API_KEY}`,
         'Notion-Version': '2022-06-28',
@@ -68,7 +69,7 @@ export async function DELETE(req: NextRequest) {
     const matches: string[] = [];
     await Promise.all(pageIds.map(async (pageId) => {
       try {
-        const res = await fetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
+        const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
           headers: {
             Authorization: `Bearer ${NOTION_API_KEY}`,
             'Notion-Version': '2022-06-28',

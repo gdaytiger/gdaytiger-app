@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { DAY_PAGES, parseDayTaskBlocks, formatYMD, ParsedTask, shapeSubtasks } from '@/app/lib/dayTasks';
 import { melbNowDate } from '@/app/lib/melbTime';
+import { notionTaskFetch } from '@/app/lib/taskStore';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
 
@@ -9,7 +10,7 @@ async function getTasksForDay(dateStr: string, todayStr: string): Promise<Parsed
   const renderDate = new Date(year, month - 1, day);
   const pageId = DAY_PAGES[renderDate.getDay()];
 
-  const res = await fetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
+  const res = await notionTaskFetch(`https://api.notion.com/v1/blocks/${pageId}/children?page_size=100`, {
     headers: {
       Authorization: `Bearer ${NOTION_API_KEY}`,
       'Notion-Version': '2022-06-28',
@@ -22,7 +23,7 @@ async function getTasksForDay(dateStr: string, todayStr: string): Promise<Parsed
   // without this, subtasks added while viewing another day saved to Notion but
   // never rendered in the week view.
   await Promise.all(tasks.filter(t => t.hasChildren).map(async t => {
-    const kr = await fetch(`https://api.notion.com/v1/blocks/${t.id}/children?page_size=50`, {
+    const kr = await notionTaskFetch(`https://api.notion.com/v1/blocks/${t.id}/children?page_size=50`, {
       headers: { Authorization: `Bearer ${NOTION_API_KEY}`, 'Notion-Version': '2022-06-28' },
       cache: 'no-store',
     });
