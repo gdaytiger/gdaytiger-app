@@ -17,7 +17,25 @@ async function getTasksForDay(dateStr: string, todayStr: string): Promise<Parsed
     cache: 'no-store',
   });
   const data = await res.json();
-  return parseDayTaskBlocks(data.results || [], { renderDate, todayStr });
+  const tasks = parseDayTaskBlocks(data.results || [], { renderDate, todayStr });
+  // Attach child to_dos as `subtasks` (same as /api/dashboard does for today) —
+  // without this, subtasks added while viewing another day saved to Notion but
+  // never rendered in the week view.
+  await Promise.all(tasks.filter(t => t.hasChildren).map(async t => {
+    const kr = await fetch(`https://api.notion.com/v1/blocks/${t.id}/children?page_size=50`, {
+      headers: { Authorization: `Bearer ${NOTION_API_KEY}`, 'Notion-Version': '2022-06-28' },
+      cache: 'no-store',
+    });
+    const kids = await kr.json();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    t.subtasks = (kids.results || []).filter((b: any) => b.type === 'to_do').map((b: any) => ({
+      id: b.id,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      text: (b.to_do?.rich_text || []).map((r: any) => r.plain_text).join(''),
+      checked: b.to_do?.checked || false,
+    }));
+  }));
+  return tasks;
 }
 
 export async function GET() {
