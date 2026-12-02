@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { ensureCashLedger } from '@/app/lib/banking';
 import { ensureMonthlyDocumentTask } from '@/app/lib/documentTask';
 import { loadCleanOpenCount } from '@/app/lib/theDocument';
-import { DAY_PAGES, parseDayTaskBlocks, formatYMD, shiftYMD, STICKY_PREFIX_RE, isReviewPricingTask } from '@/app/lib/dayTasks';
+import { DAY_PAGES, parseDayTaskBlocks, formatYMD, shiftYMD, STICKY_PREFIX_RE, isReviewPricingTask, shapeSubtasks } from '@/app/lib/dayTasks';
 import { melbNowDate } from '@/app/lib/melbTime';
 import { getWeather } from '@/app/lib/weather';
 
@@ -199,12 +199,7 @@ async function getDailyTasks(dayOfWeek: number, today: Date) {
   await Promise.all(tasks.filter(t => t.hasChildren).map(async t => {
     const kids = await notionFetch(`/blocks/${t.id}/children?page_size=50`);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    t.subtasks = (kids.results || []).filter((b: any) => b.type === 'to_do').map((b: any) => ({
-      id: b.id,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      text: (b.to_do?.rich_text || []).map((r: any) => r.plain_text).join(''),
-      checked: b.to_do?.checked || false,
-    }));
+    t.subtasks = shapeSubtasks(kids.results || [], formatYMD(today), formatYMD(today));
   }));
   return tasks;
 }

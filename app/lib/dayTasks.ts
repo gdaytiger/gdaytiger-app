@@ -208,3 +208,26 @@ export function parseDayTaskBlocks(blocks: Block[], opts: ParseOpts): ParsedTask
   }
   return tasks;
 }
+
+// Subtasks (child to_dos) under a day task. A subtask starting [YYYY-MM-DD] belongs
+// to that one occurrence only — the add-subtask UI stamps it when the parent task
+// repeats, so "add Nathan's chocolate powder" under Friday's Redimilk shows on that
+// Friday and doesn't come back next week. Undated subtasks (e.g. pinned-task
+// checklists, the Monday cash tally) show every time, as before. Dated ones are
+// auto-deleted once older than MISSED_RETENTION_DAYS.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function shapeSubtasks(kids: any[], renderDateStr: string, todayStr: string): { id: string; text: string; checked: boolean }[] {
+  const out: { id: string; text: string; checked: boolean }[] = [];
+  for (const b of kids) {
+    if (b.type !== 'to_do') continue;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const raw = (b.to_do?.rich_text || []).map((r: any) => r.plain_text).join('');
+    const m = raw.match(DATE_PREFIX_RE);
+    if (m) {
+      if (m[1] < shiftYMD(todayStr, -MISSED_RETENTION_DAYS)) { deleteBlock(b.id); continue; }
+      if (m[1] !== renderDateStr) continue;
+    }
+    out.push({ id: b.id, text: m ? raw.replace(DATE_PREFIX_RE, '').trim() : raw, checked: b.to_do?.checked || false });
+  }
+  return out;
+}

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { DAY_PAGES, parseDayTaskBlocks, formatYMD, ParsedTask } from '@/app/lib/dayTasks';
+import { DAY_PAGES, parseDayTaskBlocks, formatYMD, ParsedTask, shapeSubtasks } from '@/app/lib/dayTasks';
 import { melbNowDate } from '@/app/lib/melbTime';
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY;
@@ -28,12 +28,7 @@ async function getTasksForDay(dateStr: string, todayStr: string): Promise<Parsed
     });
     const kids = await kr.json();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    t.subtasks = (kids.results || []).filter((b: any) => b.type === 'to_do').map((b: any) => ({
-      id: b.id,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      text: (b.to_do?.rich_text || []).map((r: any) => r.plain_text).join(''),
-      checked: b.to_do?.checked || false,
-    }));
+    t.subtasks = shapeSubtasks(kids.results || [], dateStr, todayStr);
   }));
   return tasks;
 }
