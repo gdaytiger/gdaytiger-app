@@ -154,6 +154,9 @@ const SUPPLIER_LINKS: Record<string, string> = {
   'mork': 'https://app.ordermentum.com/retailer/be811b6f-26ab-4115-9cd7-91d26dec6e44/supplier/80cb587e-5134-486b-b18a-d94d4957ffc0',
   // Weekly nudge from the GBP Apps Script — opens the Google tile in TigerOS itself.
   'add photos to google': '/?open=google',
+  // Weekly Monday task — opens the on-demand Claude task that recodes the week's
+  // supplier payments in Xero with the right GST split. Click Run now there.
+  'xero gst coding': 'https://claude.ai/scheduled-task/trig_016neUT3Hit1C1QAiN4LTTrH',
 };
 
 const applyServerChecked = (todos: Todo[], date: string, state: Record<string, string[]>): Todo[] => {
