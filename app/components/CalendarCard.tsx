@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, MapPin, Plus, Check } from 'lucide-react';
-import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle } from '@/app/lib/theme';
+import { ChevronLeft, ChevronRight, Clock, CalendarClock, X } from 'lucide-react';
+import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle, glassTileStyle } from '@/app/lib/theme';
 
 // Body of the dashboard "Calendar" widget — a normal calendar app:
 //   Month view (default) — Mon–Sun grid, event dots, today ringed. Tap a day to open it.
@@ -18,8 +18,11 @@ export type CalendarEvent = {
 };
 export type CalendarData = { events: CalendarEvent[]; lastSync: string | null; error?: string } | null;
 type DayTask = { id: string; text: string; checked?: boolean; isHeader?: boolean };
+export type DayTaskRow = { id: string; text: string; checked: boolean; category: string };
+export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, checked: boolean) => void; onDelete: (id: string) => void }) => React.ReactNode;
 
 const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' };
+const TILE: React.CSSProperties = { minHeight: '62px', ...glassTileStyle }; // Daily To Do tile
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -48,10 +51,13 @@ function synced(iso: string | null) {
   return mins < 1 ? 'Synced just now' : mins < 60 ? `Synced ${mins} min ago` : `Synced ${Math.round(mins / 60)} hr ago`;
 }
 
-export default function CalendarCard({ data, today, checked, onTasksChanged }: {
+export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged }: {
   data: CalendarData;
   today: string;
   checked: Record<string, string[]>;          // date → ticked task ids (same server state the To Do uses)
+  renderTask: RenderTask;                      // the dashboard's CheckItem, so rows match the Daily To Do
+  onToggleTask: (date: string, id: string, checked: boolean) => void;
+  onDeleteTask: (date: string, id: string) => void;
   onTasksChanged: (date: string) => void;     // refresh the dashboard after an add
 }) {
   const [ty, tm] = today ? today.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
@@ -84,8 +90,8 @@ export default function CalendarCard({ data, today, checked, onTasksChanged }: {
     else if (view === 'year' && r > 1.4) { setView('month'); pinch.current = null; }
   };
 
-  if (!data) return <div className="text-xs text-gray-400 py-6 text-center">Loading…</div>;
-  if (data.error) return <div className="text-xs text-gray-400 py-6 text-center">Couldn’t load the calendar — try again shortly.</div>;
+  if (!data) return <div className="text-xs text-gray-400 py-6 text-center uppercase">LOADING…</div>;
+  if (data.error) return <div className="text-xs text-gray-400 py-6 text-center">COULDN’T LOAD THE CALENDAR — TRY AGAIN SHORTLY.</div>;
 
   const header = (
     <div className="flex items-center gap-2 mb-3">
@@ -116,7 +122,7 @@ export default function CalendarCard({ data, today, checked, onTasksChanged }: {
             {MONTHS.map((name, m) => (
               <button key={name} onClick={() => { setMonth(m); setView('month'); }}
                 className="rounded-2xl p-2 text-left" style={{ ...PANEL, ...(year === ty && m === tm - 1 ? glassSelectedStyle : {}) }}>
-                <div className="text-[10px] uppercase tracking-widest mb-1" style={LABEL}>{name.slice(0, 3)}</div>
+                <div className="text-[10px] uppercase tracking-widest mb-1" style={LABEL}>{name.slice(0, 3).toUpperCase()}</div>
                 <div className="grid grid-cols-7 gap-y-0.5 text-center">
                   {monthCells(year, m).map((d, i) => {
                     if (!d) return <span key={i} />;
@@ -138,11 +144,12 @@ export default function CalendarCard({ data, today, checked, onTasksChanged }: {
       </div>
 
       {view === 'month' && selected && (
-        <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []} onTasksChanged={onTasksChanged} />
+        <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []}
+          renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged} />
       )}
 
-      <div className="flex items-center gap-1 text-[10px]" style={{ color: 'var(--color-ink-muted)' }}>
-        <Clock size={10} aria-hidden /> {synced(data.lastSync)} · Google Calendar · events in the next 14 days are added to that day’s To Do
+      <div className="flex items-center gap-1 text-[10px] uppercase" style={{ color: 'var(--color-ink-muted)' }}>
+        <Clock size={10} aria-hidden /> {synced(data.lastSync).toUpperCase()} · GOOGLE CALENDAR · EVENTS IN THE NEXT 14 DAYS ARE ADDED TO THAT DAY’S TO DO
       </div>
     </div>
   );
@@ -177,11 +184,11 @@ function MonthGrid({ year, month, today, selected, byDay, onPick }: {
               </span>
               <span className="hidden md:flex flex-col gap-0.5 w-full">
                 {evs.slice(0, 2).map((e, j) => (
-                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)' }}>
-                    {e.allDay ? '' : clock(e.start) + ' '}{e.title}
+                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1 uppercase" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)' }}>
+                    {(e.allDay ? '' : clock(e.start) + ' ') + e.title.toUpperCase()}
                   </span>
                 ))}
-                {evs.length > 2 && <span className="text-[9px] px-1" style={{ color: 'var(--color-ink-muted)' }}>+{evs.length - 2} more</span>}
+                {evs.length > 2 && <span className="text-[9px] px-1" style={{ color: 'var(--color-ink-muted)' }}>+{evs.length - 2} MORE</span>}
               </span>
             </button>
           );
@@ -191,12 +198,19 @@ function MonthGrid({ year, month, today, selected, byDay, onPick }: {
   );
 }
 
-function DayPanel({ date, today, events, checked, onTasksChanged }: {
-  date: string; today: string; events: CalendarEvent[]; checked: string[]; onTasksChanged: (date: string) => void;
+// The day panel looks exactly like the Daily To Do: events as fixed-height glass tiles
+// (title, then time · place as the grey label line), tasks rendered by the dashboard's
+// own CheckItem via renderTask, and a "+ ADD TASK" tile. Everything in capitals.
+function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged }: {
+  date: string; today: string; events: CalendarEvent[]; checked: string[];
+  renderTask: RenderTask;
+  onToggleTask: (date: string, id: string, checked: boolean) => void;
+  onDeleteTask: (date: string, id: string) => void;
+  onTasksChanged: (date: string) => void;
 }) {
   const [tasks, setTasks] = useState<DayTask[] | null>(null);
+  const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
-  const [saving, setSaving] = useState(false);
   const past = date < today;
 
   const load = useCallback(() => {
@@ -208,80 +222,72 @@ function DayPanel({ date, today, events, checked, onTasksChanged }: {
   useEffect(() => { load(); }, [load]); // keyed by date, so state starts fresh per day
 
   const add = async () => {
-    const t = text.trim();
-    if (!t || saving) return;
-    setSaving(true);
+    const t = text.trim().toUpperCase();
+    if (!t) return;
+    setText(''); setAdding(false);
     setTasks(prev => [...(prev || []), { id: `pending-${Date.now()}`, text: t }]);
-    setText('');
     await fetch('/api/add-task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date, text: t, recurrence: 'once' }) }).catch(() => {});
-    setSaving(false);
     load();
     onTasksChanged(date);
   };
 
+  // Category from the header above each task (Shopping List left out — it has its own tile).
   const ticked = new Set(checked);
-  const realTasks = (tasks || []).filter(t => !t.isHeader);
+  const rows: DayTaskRow[] = [];
+  let cat = '', inShop = false;
+  for (const t of tasks || []) {
+    if (t.isHeader) { const c = t.text.toUpperCase(); inShop = c.includes('SHOPPING'); if (!inShop) cat = c; continue; }
+    if (!inShop) rows.push({ id: t.id, text: t.text, checked: ticked.has(t.id) || Boolean(t.checked), category: cat });
+  }
+  rows.sort((a, b) => Number(a.checked) - Number(b.checked));
+  const actions = {
+    onChange: (id: string, c: boolean) => { if (!id.startsWith('pending-')) onToggleTask(date, id, c); },
+    onDelete: (id: string) => { setTasks(prev => (prev || []).filter(t => t.id !== id)); onDeleteTask(date, id); },
+  };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="text-[10px] font-bold uppercase tracking-widest" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>
-        {date === today ? 'Today · ' : ''}{longDate(date)}
+    <div className="flex flex-col gap-2">
+      <div className="text-xs font-bold tracking-widest uppercase mb-1" style={LABEL}>
+        {date === today ? 'TODAY · ' : ''}{longDate(date).toUpperCase()}
+        <span className="ml-2 text-gray-400 font-normal">{rows.filter(r => r.checked).length}/{rows.length} DONE</span>
       </div>
 
-      {events.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          {events.map(e => (
-            <div key={e.id + e.date} className="rounded-2xl px-4 py-2.5 flex items-center gap-3" style={PANEL}>
-              <div className="shrink-0 w-14 text-[11px] font-semibold tabular-nums leading-tight" style={{ color: 'var(--color-ink-label)' }}>
-                {e.allDay ? 'All day' : <>{clock(e.start)}{e.end && <div className="font-normal" style={{ color: 'var(--color-ink-muted)' }}>{clock(e.end)}</div>}</>}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-gray-800 truncate">{e.title}</div>
-                {e.location && (
-                  <div className="flex items-center gap-1 text-[11px] truncate" style={{ color: 'var(--color-ink-muted)' }}>
-                    <MapPin size={11} aria-hidden style={{ flexShrink: 0 }} /><span className="truncate">{e.location}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div>
-        <div className="text-[10px] uppercase tracking-widest mb-1.5" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>To Do</div>
-        {tasks === null ? (
-          <div className="text-xs text-gray-400 py-2">Loading…</div>
-        ) : realTasks.length === 0 && events.length === 0 ? (
-          <div className="rounded-2xl px-4 py-3 text-xs text-gray-400" style={PANEL}>Nothing on this day.</div>
-        ) : (
-          <div className="flex flex-col gap-1">
-            {realTasks.map(t => {
-              const done = ticked.has(t.id) || Boolean(t.checked);
-              return (
-                <div key={t.id} className="flex items-center gap-2 rounded-xl px-3 py-2" style={PANEL}>
-                  <span className="shrink-0 w-4 h-4 rounded flex items-center justify-center"
-                    style={{ background: done ? 'var(--color-brand-peach)' : 'rgba(255,255,255,0.6)', border: done ? '1.5px solid var(--color-brand-peach)' : '1.5px solid rgba(0,0,0,0.15)' }}>
-                    {done && <Check size={10} strokeWidth={3} aria-hidden />}
-                  </span>
-                  <span className={`text-sm truncate ${done ? 'line-through text-gray-400' : 'text-gray-800'} ${t.id.startsWith('pending-') ? 'opacity-60' : ''}`}>{t.text}</span>
-                </div>
-              );
-            })}
+      {events.map(e => (
+        <div key={e.id + e.date} className="rounded-2xl flex items-center gap-3 px-3" style={TILE}>
+          <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: 'var(--color-ink-label)' }} />
+          <div className="flex-1 min-w-0">
+            <div className="text-sm leading-snug truncate font-semibold text-gray-800">{e.title.toUpperCase()}</div>
+            <p className="text-xs mt-0.5 uppercase truncate text-gray-400">
+              {[e.allDay ? 'ALL DAY' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`, e.location?.split(',')[0]].filter(Boolean).join(' · ')}
+            </p>
           </div>
-        )}
-      </div>
-
-      {!past && (
-        <div className="flex items-center gap-2">
-          <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }}
-            placeholder={`ADD TASK FOR ${longDate(date).toUpperCase()}`} aria-label="New task"
-            className="flex-1 min-w-0 text-sm px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]"
-            style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
-          <button onClick={add} disabled={!text.trim() || saving} className="disabled:opacity-40 flex items-center gap-1"
-            style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}><Plus size={14} aria-hidden /> ADD</button>
         </div>
+      ))}
+
+      {tasks === null ? (
+        <div className="text-xs text-gray-400 uppercase py-2">LOADING…</div>
+      ) : (
+        rows.map(r => <React.Fragment key={r.id}>{renderTask(r, actions)}</React.Fragment>)
       )}
+      {tasks !== null && rows.length === 0 && events.length === 0 && (
+        <div className="rounded-2xl flex items-center px-3" style={TILE}><span className="text-sm text-gray-400 uppercase">NOTHING ON THIS DAY</span></div>
+      )}
+
+      {!past && (adding ? (
+        <div className="rounded-2xl flex items-center gap-2 px-3" style={TILE}>
+          <input value={text} onChange={e => setText(e.target.value.toUpperCase())} autoFocus
+            onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { setAdding(false); setText(''); } }}
+            placeholder="NEW TASK" aria-label="New task"
+            className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
+            style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+          <button onClick={add} disabled={!text.trim()} className="disabled:opacity-40" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>ADD</button>
+          <button onClick={() => { setAdding(false); setText(''); }} aria-label="Cancel" className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+        </div>
+      ) : (
+        <div onClick={() => setAdding(true)} role="button" className="rounded-2xl cursor-pointer flex items-center px-3" style={TILE}>
+          <span className="text-sm text-gray-400 uppercase">+ ADD TASK</span>
+        </div>
+      ))}
     </div>
   );
 }

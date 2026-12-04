@@ -3549,6 +3549,20 @@ export default function Home() {
           <div style={{ display: openWidgets.has('calendar') ? 'block' : 'none' }}>
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
               <CalendarCard data={calendar} today={todayStr} checked={serverState}
+                renderTask={(t, a) => (
+                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined}
+                    onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />
+                )}
+                onToggleTask={(d, id, c) => {
+                  // Keep the Daily To Do / Week Ahead in step when the day is one they show.
+                  if (d === todayStr) toggleTodo(id, c, 'daily');
+                  else if (weekTasks[d]) toggleTodo(id, c, 'week', d);
+                  else syncCheckedState(id, d, c);
+                }}
+                onDeleteTask={(d, id) => {
+                  fetch('/api/delete-task', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blockId: id }) })
+                    .then(() => refreshAfterMutation({ dashboard: d === todayStr })).catch(() => {});
+                }}
                 onTasksChanged={(d) => { refreshAfterMutation({ dashboard: d === todayStr }).catch(() => {}); }} />
             </Card>
           </div>
