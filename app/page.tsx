@@ -1,7 +1,7 @@
 'use client';
 
 import { Children, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react';
-import { Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, type LucideIcon } from 'lucide-react';
+import { Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, type LucideIcon } from 'lucide-react';
 import {
   DndContext, DragEndEvent, MouseSensor, TouchSensor, useSensor, useSensors,
   closestCenter, pointerWithin, useDroppable, type CollisionDetection,
@@ -20,6 +20,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
+import CalendarCard, { type CalendarData } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -128,10 +129,10 @@ const btnChip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyl
 // ── Widget icons (Lucide) ────────────────────────────────────────────────────
 // One place mapping each widget to its Lucide icon. `glyph` sets the icon size;
 // falls back to ~56% of the chip. Colour: neutral grey (--color-ink-label).
-type WidgetIconName = 'daily' | 'week' | 'projects' | 'coffee' | 'food' | 'sweets' | 'supplier' | 'updates' | 'shopping' | 'flash' | 'morning' | 'google' | 'costings' | 'story' | 'socials' | 'document' | 'labour';
+type WidgetIconName = 'daily' | 'week' | 'projects' | 'coffee' | 'food' | 'sweets' | 'supplier' | 'updates' | 'shopping' | 'flash' | 'morning' | 'google' | 'costings' | 'story' | 'socials' | 'document' | 'labour' | 'calendar';
 
 const WIDGET_ICON: Record<WidgetIconName, LucideIcon> = {
-  daily: Zap, week: CalendarDays, projects: Target, coffee: Coffee, food: Sandwich, sweets: CakeSlice, supplier: Package, updates: Rocket, shopping: ShoppingCart, flash: TrendingUp, morning: Sun, google: Star, costings: Receipt, story: GalleryVerticalEnd, socials: Megaphone, document: ScrollText, labour: Users,
+  daily: Zap, week: CalendarDays, projects: Target, coffee: Coffee, food: Sandwich, sweets: CakeSlice, supplier: Package, updates: Rocket, shopping: ShoppingCart, flash: TrendingUp, morning: Sun, google: Star, costings: Receipt, story: GalleryVerticalEnd, socials: Megaphone, document: ScrollText, labour: Users, calendar: CalendarClock,
 };
 
 function WidgetIcon({ name, chip = 28, glyph }: { name: WidgetIconName; chip?: number; glyph?: number }) {
@@ -2391,6 +2392,7 @@ export default function Home() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [weeklyFlash, setWeeklyFlash] = useState<WeeklyFlashData>(null);
   const [rosterCheck, setRosterCheck] = useState<RosterCheckData>(null);
+  const [calendar, setCalendar] = useState<CalendarData>(null);
   const [flashExtras, setFlashExtras] = useState<FlashExtrasData>(null);
   const [weekTasks, setWeekTasks] = useState<Record<string, WeekDay>>({});
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -2525,6 +2527,7 @@ export default function Home() {
   const [editingQtyVal, setEditingQtyVal] = useState('1');
 
   const todayStr = data?.todayStr ?? '';
+  const calendarToday = calendar?.events?.filter(e => e.date === todayStr).length ?? 0;
 
   const fetchTaskContext = async () => {
     try {
@@ -2781,6 +2784,7 @@ export default function Home() {
     fetch('/api/tigeros-tasks').then(r => r.json()).then(d => setTigerTasks(d.tasks || [])).catch(() => {});
     loadFlash('/api/weekly-flash', setWeeklyFlash);
     fetch('/api/roster-check').then(r => r.json()).then(d => setRosterCheck(d)).catch(() => {});
+    fetch('/api/calendar').then(r => r.json()).then(d => setCalendar(d)).catch(() => {});
     loadFlash('/api/flash-extras', setFlashExtras);
     fetchTaskContext().catch(() => {});
     fetchTaskOrder().catch(() => {});
@@ -3430,6 +3434,7 @@ export default function Home() {
           {!isPartner && <LauncherTile icon={<WidgetIcon name="socials" chip={48} glyph={26} />} title="Socials" badgeText={googlePending || undefined} alert={googlePending > 0} active={openWidgets.has('socials')} onClick={() => toggleWidget('socials')} />}
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="labour" chip={48} glyph={26} />} title="Roster Check" badgeText={rosterCheck?.totals?.projectedPct != null ? `${Math.round(rosterCheck.totals.projectedPct)}%` : undefined} alert={rosterCheck?.totals?.verdict === 'above'} active={openWidgets.has('labour')} onClick={() => toggleWidget('labour')} />}
+          {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="updates" chip={48} glyph={26} />} title="TigerOS Updates" badgeText={tigerOpenCount || undefined} active={openWidgets.has('updates')} onClick={() => toggleWidget('updates')} />}
           <LauncherTile icon={<WidgetIcon name="document" chip={48} glyph={26} />} title="The Document" badgeText={docBalance != null && Math.abs(docBalance) >= 1 ? `${docBalance > 0 ? '+' : '−'}$${Math.round(Math.abs(docBalance))}` : undefined} active={openWidgets.has('document')} onClick={() => toggleWidget('document')} />
         </LauncherGrid>
@@ -3535,6 +3540,15 @@ export default function Home() {
           <div style={{ display: openWidgets.has('labour') ? 'block' : 'none' }}>
             <Card bare icon={<WidgetIcon name="labour" chip={28} glyph={17} />} title="Roster Check" onCollapse={() => toggleWidget('labour')}>
               <RosterCheckCard data={rosterCheck} />
+            </Card>
+          </div>
+        )}
+
+        {/* CALENDAR — Google Calendar, next 14 days (apps-script/CalendarToTasks.js); each event is also a Daily To Do task */}
+        {!isPartner && (
+          <div style={{ display: openWidgets.has('calendar') ? 'block' : 'none' }}>
+            <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
+              <CalendarCard data={calendar} today={todayStr} />
             </Card>
           </div>
         )}

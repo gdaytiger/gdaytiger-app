@@ -1,0 +1,143 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireSession } from '@/app/lib/auth';
+import { readOsBlock, writeOsBlock } from '@/app/lib/osBlocks';
+import { melbNowDate } from '@/app/lib/melbTime';
+
+// Google Calendar → Calendar widget + Daily To Do.
+//
+// POST (Apps Script, apps-script/CalendarToTasks.js, Bearer CRON_SECRET):
+//   { events: CalEvent[], dryRun?: boolean } — the next 14 days from Jonathan's own calendars.
+//   1. Stores the events in the `calendar_feed` OS block for the widget.
+//   2. Every event becomes a task on its day (via /api/add-task, category ADMIN unless the
+//      event title names a known supplier → ORDER), with time · place as a one-line subtask.
+//   3. Remembers eventKey → task blockId. An event that moves day has its old task deleted and
+//      a new one added; an event cancelled before it happens has its task deleted. A task you
+//      delete yourself is never re-added (the key stays remembered).
+// GET (dashboard, session): { events, lastSync } for the widget.
+
+export const maxDuration = 60;
+
+type CalEvent = {
+  id: string;          // Google event id (shared by every occurrence of a recurring event)
+  title: string;
+  date: string;        // YYYY-MM-DD (Melbourne) the event starts on
+  start?: string;      // HH:mm, absent for all-day events
+  end?: string;        // HH:mm
+  allDay?: boolean;
+  location?: string;
+  calendar?: string;
+};
+type Linked = { blockId: string; date: string; title: string };
+type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
+
+const MAX_EVENTS = 150;
+const SUMMARY_MAX = 70;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const keyOf = (e: CalEvent) => `${e.id}|${e.date}`;
+
+// "9:30am" from "09:30"
+function clock(hhmm?: string): string {
+  if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'am' : 'pm'}`;
+}
+
+function summaryLine(e: CalEvent): string {
+  const when = e.allDay || !e.start ? 'All day' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`;
+  const where = (e.location || '').split(',')[0].trim();
+  const s = [when, where].filter(Boolean).join(' · ').replace(/\s+/g, ' ');
+  return s.length > SUMMARY_MAX ? s.slice(0, SUMMARY_MAX - 1).trimEnd() + '…' : s;
+}
+
+function clean(raw: unknown): CalEvent | null {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const e = raw as any;
+  if (!e || typeof e.id !== 'string' || typeof e.title !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '')) return null;
+  const title = e.title.replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!title) return null;
+  const hm = (v: unknown) => (typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v) ? v : undefined);
+  return {
+    id: e.id.slice(0, 200), title, date: e.date,
+    start: e.allDay ? undefined : hm(e.start), end: e.allDay ? undefined : hm(e.end),
+    allDay: Boolean(e.allDay) || !hm(e.start),
+    location: typeof e.location === 'string' ? e.location.trim().slice(0, 120) || undefined : undefined,
+    calendar: typeof e.calendar === 'string' ? e.calendar.slice(0, 60) : undefined,
+  };
+}
+
+const byTime = (a: CalEvent, b: CalEvent) =>
+  a.date.localeCompare(b.date) || (a.allDay === b.allDay ? (a.start || '').localeCompare(b.start || '') : a.allDay ? -1 : 1);
+
+export async function GET(req: NextRequest) {
+  const denied = requireSession(req);
+  if (denied) return denied;
+  const state = await readOsBlock<FeedState>('calendar_feed');
+  const today = ymd(melbNowDate());
+  const events = (state?.events || []).filter(e => e.date >= today).sort(byTime);
+  return NextResponse.json({ events, lastSync: state?.lastSync || null });
+}
+
+export async function POST(req: NextRequest) {
+  if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  let body: { events?: unknown[]; dryRun?: boolean };
+  try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid JSON' }, { status: 400 }); }
+  if (!Array.isArray(body.events)) return NextResponse.json({ error: 'events[] required' }, { status: 400 });
+
+  const today = ymd(melbNowDate());
+  const events = body.events.map(clean).filter((e): e is CalEvent => !!e && e.date >= today).sort(byTime).slice(0, MAX_EVENTS);
+  const state = (await readOsBlock<FeedState>('calendar_feed')) || { events: [] };
+  const linked: Record<string, Linked> = { ...(state.tasks || {}) };
+
+  const current = new Set(events.map(keyOf));
+  const toAdd = events.filter(e => !linked[keyOf(e)]);
+  // Linked tasks whose event has moved day or been cancelled — only for days not yet passed
+  // (past "once" tasks clear themselves; deleting them would just be noise).
+  const toRemove = Object.entries(linked).filter(([k, l]) => !current.has(k) && l.date >= today);
+
+  if (body.dryRun) {
+    return NextResponse.json({
+      dryRun: true, events: events.length,
+      wouldAdd: toAdd.map(e => ({ date: e.date, text: e.title, subtask: summaryLine(e) })),
+      wouldRemove: toRemove.map(([, l]) => ({ date: l.date, text: l.title })),
+    });
+  }
+
+  const origin = req.nextUrl.origin;
+  const headers = { 'content-type': 'application/json', cookie: `gdt_session=${process.env.SESSION_TOKEN}` };
+  const added: { date: string; text: string }[] = [];
+  const removed: { date: string; text: string }[] = [];
+  const errors: string[] = [];
+
+  for (const [k, l] of toRemove) {
+    const r = await fetch(`${origin}/api/delete-task`, { method: 'DELETE', headers, body: JSON.stringify({ blockId: l.blockId }) }).catch(() => null);
+    // 404-ish failures mean the task is already gone (ticked off and cleared, or deleted by hand).
+    if (r && (r.ok || r.status === 404)) { delete linked[k]; removed.push({ date: l.date, text: l.title }); }
+    else if (r && r.status >= 400 && r.status < 500) delete linked[k];
+    else errors.push(`${l.title}: old task not removed (${r?.status ?? 'network'})`);
+  }
+
+  for (const e of toAdd) {
+    const r = await fetch(`${origin}/api/add-task`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ date: e.date, text: e.title, category: 'ADMIN', recurrence: 'once',
+        context: `Calendar${e.calendar ? ` (${e.calendar})` : ''}: ${summaryLine(e)}${e.location ? `\n${e.location}` : ''}` }),
+    }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r?.ok || !j.success || !j.blockId) { errors.push(`${e.title}: ${j.error || r?.status || 'network'}`); continue; }
+    linked[keyOf(e)] = { blockId: j.blockId, date: e.date, title: e.title };
+    added.push({ date: e.date, text: e.title });
+    const s = await fetch(`${origin}/api/add-project-action`, { method: 'POST', headers,
+      body: JSON.stringify({ projectId: j.blockId, text: summaryLine(e) }) }).catch(() => null);
+    if (!s?.ok) errors.push(`${e.title}: time subtask not added (${s?.status ?? 'network'})`);
+  }
+
+  // Forget links for days that have passed so the block stays small.
+  for (const [k, l] of Object.entries(linked)) if (l.date < today) delete linked[k];
+
+  await writeOsBlock('calendar_feed', { events, lastSync: new Date().toISOString(), tasks: linked });
+  return NextResponse.json({ events: events.length, added, removed, errors });
+}
