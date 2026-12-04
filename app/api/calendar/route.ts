@@ -6,9 +6,9 @@ import { melbNowDate } from '@/app/lib/melbTime';
 // Google Calendar → Calendar widget + Daily To Do.
 //
 // POST (Apps Script, apps-script/CalendarToTasks.js, Bearer CRON_SECRET):
-//   { events: CalEvent[], dryRun?: boolean } — the next 14 days from Jonathan's own calendars.
-//   1. Stores the events in the `calendar_feed` OS block for the widget.
-//   2. Every event becomes a task on its day (via /api/add-task, which sorts it into a heading the
+//   { events: CalEvent[], dryRun?: boolean } — Jonathan's own calendars, ~3 months back to a year ahead.
+//   1. Stores the events in the `calendar_feed` OS block for the widget (month / year views).
+//   2. Every event in the next TASK_DAYS days becomes a task on its day (via /api/add-task, which sorts it into a heading the
 //      same way as a typed task), with time · place as a one-line subtask.
 //   3. Remembers eventKey → task blockId. An event that moves day has its old task deleted and
 //      a new one added; an event cancelled before it happens has its task deleted. A task you
@@ -30,7 +30,9 @@ type CalEvent = {
 type Linked = { blockId: string; date: string; title: string };
 type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
 
-const MAX_EVENTS = 150;
+const TASK_DAYS = 14;          // only events this close get a Daily To Do task
+const MAX_EVENTS = 900;
+const MAX_BYTES = 170_000;     // OS block holds ~190 KB (100 chunks × 1900 chars)
 const SUMMARY_MAX = 70;
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -75,8 +77,7 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const state = await readOsBlock<FeedState>('calendar_feed');
   const today = ymd(melbNowDate());
-  const events = (state?.events || []).filter(e => e.date >= today).sort(byTime);
-  return NextResponse.json({ events, lastSync: state?.lastSync || null });
+  return NextResponse.json({ events: (state?.events || []).sort(byTime), lastSync: state?.lastSync || null, today });
 }
 
 export async function POST(req: NextRequest) {
@@ -87,13 +88,19 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid JSON' }, { status: 400 }); }
   if (!Array.isArray(body.events)) return NextResponse.json({ error: 'events[] required' }, { status: 400 });
 
-  const today = ymd(melbNowDate());
-  const events = body.events.map(clean).filter((e): e is CalEvent => !!e && e.date >= today).sort(byTime).slice(0, MAX_EVENTS);
+  const now = melbNowDate();
+  const today = ymd(now);
+  const lastTaskDay = ymd(new Date(now.getTime() + (TASK_DAYS - 1) * 86_400_000));
+  const events = body.events.map(clean).filter((e): e is CalEvent => !!e).sort(byTime);
+  // Keep the feed inside the OS block: trim the oldest past events first, then the furthest future.
+  while (events.length > MAX_EVENTS || JSON.stringify(events).length > MAX_BYTES) {
+    if (events.length && events[0].date < today) events.shift(); else events.pop();
+  }
   const state = (await readOsBlock<FeedState>('calendar_feed')) || { events: [] };
   const linked: Record<string, Linked> = { ...(state.tasks || {}) };
 
   const current = new Set(events.map(keyOf));
-  const toAdd = events.filter(e => !linked[keyOf(e)]);
+  const toAdd = events.filter(e => e.date >= today && e.date <= lastTaskDay && !linked[keyOf(e)]);
   // Linked tasks whose event has moved day or been cancelled — only for days not yet passed
   // (past "once" tasks clear themselves; deleting them would just be noise).
   const toRemove = Object.entries(linked).filter(([k, l]) => !current.has(k) && l.date >= today);

@@ -2,10 +2,12 @@
 // CalendarToTasks.js — Google Calendar → TigerOS Calendar widget + Daily To Do.
 //
 // How it works
-//   1. Every 30 min reads the next 14 days from every calendar you OWN in this
-//      Google account (subscribed calendars like Holidays/Birthdays are skipped).
+//   1. Every 30 min reads every calendar you OWN in this Google account, from
+//      ~3 months back to a year ahead (subscribed calendars like Holidays/Birthdays
+//      are skipped).
 //   2. POSTs them to TigerOS /api/calendar, which shows them in the Calendar
-//      widget and adds each event as a task on its day, with "time · place" as
+//      widget (month / year views) and adds each event in the next 14 days as a
+//      task on its day, with "time · place" as
 //      a one-line subtask. Moved events move their task; cancelled events
 //      remove it. A task you delete yourself is never re-added.
 //
@@ -20,7 +22,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 var CT_URL = 'https://gdaytiger-app.vercel.app/api/calendar';
-var CT_DAYS = 14;
+var CT_DAYS_BACK = 92;    // for the month / year views
+var CT_DAYS_AHEAD = 366;
 var CT_TZ = 'Australia/Melbourne';
 // Calendar names to leave out even though you own them (exact names).
 var CT_SKIP_CALENDARS = [];
@@ -59,8 +62,9 @@ function ctRun_(dryRun) {
 
 function ctCollect_() {
   var now = new Date();
-  var start = new Date(Utilities.formatDate(now, CT_TZ, "yyyy-MM-dd'T'00:00:00XXX"));
-  var end = new Date(start.getTime() + CT_DAYS * 24 * 3600 * 1000);
+  var midnight = new Date(Utilities.formatDate(now, CT_TZ, "yyyy-MM-dd'T'00:00:00XXX"));
+  var start = new Date(midnight.getTime() - CT_DAYS_BACK * 24 * 3600 * 1000);
+  var end = new Date(midnight.getTime() + CT_DAYS_AHEAD * 24 * 3600 * 1000);
   var out = [];
   CalendarApp.getAllOwnedCalendars().forEach(function (cal) {
     var name = cal.getName();

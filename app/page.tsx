@@ -3548,7 +3548,8 @@ export default function Home() {
         {!isPartner && (
           <div style={{ display: openWidgets.has('calendar') ? 'block' : 'none' }}>
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
-              <CalendarCard data={calendar} today={todayStr} />
+              <CalendarCard data={calendar} today={todayStr} checked={serverState}
+                onTasksChanged={(d) => { refreshAfterMutation({ dashboard: d === todayStr }).catch(() => {}); }} />
             </Card>
           </div>
         )}

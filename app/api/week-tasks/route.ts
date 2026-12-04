@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { DAY_PAGES, parseDayTaskBlocks, formatYMD, ParsedTask, shapeSubtasks } from '@/app/lib/dayTasks';
 import { melbNowDate } from '@/app/lib/melbTime';
 import { notionTaskFetch } from '@/app/lib/taskStore';
@@ -34,11 +34,14 @@ async function getTasksForDay(dateStr: string, todayStr: string): Promise<Parsed
   return tasks;
 }
 
-export async function GET() {
+// ?date=YYYY-MM-DD returns just that one day (any date) — used by the Calendar widget
+// when you tap into a day. No param: the usual 7 days from today.
+export async function GET(req: NextRequest) {
   const melbNow = melbNowDate();
   const todayStr = formatYMD(melbNow);
+  const one = req.nextUrl.searchParams.get('date');
 
-  const dateStrs = Array.from({ length: 7 }, (_, i) =>
+  const dateStrs = one && /^\d{4}-\d{2}-\d{2}$/.test(one) ? [one] : Array.from({ length: 7 }, (_, i) =>
     formatYMD(new Date(melbNow.getTime() + i * 24 * 60 * 60 * 1000))
   );
 
