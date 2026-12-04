@@ -27,7 +27,7 @@ type CalEvent = {
   location?: string;
   calendar?: string;
 };
-type Linked = { blockId: string; date: string; title: string };
+type Linked = { blockId: string; date: string; title: string; calendar?: string };
 type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
 
 const TASK_DAYS = 14;          // only events this close get a Daily To Do task
@@ -84,26 +84,32 @@ export async function POST(req: NextRequest) {
   if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  let body: { events?: unknown[]; dryRun?: boolean };
+  let body: { events?: unknown[]; failedCalendars?: unknown[]; dryRun?: boolean };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid JSON' }, { status: 400 }); }
   if (!Array.isArray(body.events)) return NextResponse.json({ error: 'events[] required' }, { status: 400 });
 
   const now = melbNowDate();
   const today = ymd(now);
   const lastTaskDay = ymd(new Date(now.getTime() + (TASK_DAYS - 1) * 86_400_000));
-  const events = body.events.map(clean).filter((e): e is CalEvent => !!e).sort(byTime);
+  const state = (await readOsBlock<FeedState>('calendar_feed')) || { events: [] };
+  // A shared calendar whose link couldn't be read this run: keep its last-known events and
+  // tasks as they are, so a network hiccup never deletes (and later re-adds) its tasks.
+  const failed = new Set((body.failedCalendars || []).filter((c): c is string => typeof c === 'string'));
+  const events = [
+    ...body.events.map(clean).filter((e): e is CalEvent => !!e && !failed.has(e.calendar || '')),
+    ...(state.events || []).filter(e => failed.has(e.calendar || '')),
+  ].sort(byTime);
   // Keep the feed inside the OS block: trim the oldest past events first, then the furthest future.
   while (events.length > MAX_EVENTS || JSON.stringify(events).length > MAX_BYTES) {
     if (events.length && events[0].date < today) events.shift(); else events.pop();
   }
-  const state = (await readOsBlock<FeedState>('calendar_feed')) || { events: [] };
   const linked: Record<string, Linked> = { ...(state.tasks || {}) };
 
   const current = new Set(events.map(keyOf));
   const toAdd = events.filter(e => e.date >= today && e.date <= lastTaskDay && !linked[keyOf(e)]);
   // Linked tasks whose event has moved day or been cancelled — only for days not yet passed
   // (past "once" tasks clear themselves; deleting them would just be noise).
-  const toRemove = Object.entries(linked).filter(([k, l]) => !current.has(k) && l.date >= today);
+  const toRemove = Object.entries(linked).filter(([k, l]) => !current.has(k) && l.date >= today && !failed.has(l.calendar || ''));
 
   if (body.dryRun) {
     return NextResponse.json({
@@ -136,7 +142,7 @@ export async function POST(req: NextRequest) {
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r?.ok || !j.success || !j.blockId) { errors.push(`${e.title}: ${j.error || r?.status || 'network'}`); continue; }
-    linked[keyOf(e)] = { blockId: j.blockId, date: e.date, title: e.title };
+    linked[keyOf(e)] = { blockId: j.blockId, date: e.date, title: e.title, calendar: e.calendar };
     added.push({ date: e.date, text: e.title });
     const s = await fetch(`${origin}/api/add-project-action`, { method: 'POST', headers,
       body: JSON.stringify({ projectId: j.blockId, text: summaryLine(e) }) }).catch(() => null);

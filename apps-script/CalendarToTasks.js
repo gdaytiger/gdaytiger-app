@@ -11,6 +11,13 @@
 //      a one-line subtask. Moved events move their task; cancelled events
 //      remove it. A task you delete yourself is never re-added.
 //
+// Shared iCloud calendars (e.g. Maddi's "For Jono"): add Script Property
+//   CT_ICS_FEEDS = Maddi|webcal://p..-caldav.icloud.com/published/2/...
+// (one "Label|link" per line). Their events come through titled "Maddi: …".
+// The link comes from iPhone Calendar → Calendars → ⓘ next to the calendar →
+// Public Calendar → Share Link. If a link can't be read, that calendar's
+// last-known events are kept, so a hiccup never deletes or re-adds tasks.
+//
 // Needs Script Property CRON_SECRET (already set for the Morning Brief push).
 // iPhone: add this Google account under Settings → Calendar → Accounts and
 // events you create on the phone in that calendar flow through here.
@@ -35,12 +42,13 @@ function ctRun_(dryRun) {
   var secret = PropertiesService.getScriptProperties().getProperty('CRON_SECRET');
   if (!secret) { Logger.log('CT: CRON_SECRET not set — aborting.'); return; }
 
-  var events = ctCollect_();
+  var collected = ctCollect_();
+  var events = collected.events;
   var res = UrlFetchApp.fetch(CT_URL, {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + secret },
-    payload: JSON.stringify({ events: events, dryRun: dryRun }),
+    payload: JSON.stringify({ events: events, failedCalendars: collected.failed, dryRun: dryRun }),
     muteHttpExceptions: true,
   });
   var code = res.getResponseCode();
@@ -49,6 +57,7 @@ function ctRun_(dryRun) {
 
   var out = JSON.parse(text);
   if (dryRun) {
+    collected.feeds.forEach(function (f) { Logger.log('CT feed ' + f); });
     Logger.log('CT DRY RUN — ' + out.events + ' events; would add ' + (out.wouldAdd || []).length + ', remove ' + (out.wouldRemove || []).length + ':');
     (out.wouldAdd || []).forEach(function (t) { Logger.log('+ [' + t.date + '] ' + t.text + '  —  ' + t.subtask); });
     (out.wouldRemove || []).forEach(function (t) { Logger.log('− [' + t.date + '] ' + t.text); });
@@ -87,6 +96,175 @@ function ctCollect_() {
       });
     });
   });
+  var startStr = Utilities.formatDate(start, CT_TZ, 'yyyy-MM-dd');
+  var endStr = Utilities.formatDate(end, CT_TZ, 'yyyy-MM-dd');
+  var ics = ctIcsFeeds_(startStr, endStr);
+  return { events: out.concat(ics.events), failed: ics.failed, feeds: ics.feeds };
+}
+
+// ── Shared iCloud / ICS calendars ───────────────────────────────────────────
+function ctIcsFeeds_(startStr, endStr) {
+  var raw = PropertiesService.getScriptProperties().getProperty('CT_ICS_FEEDS') || '';
+  var res = { events: [], failed: [], feeds: [] };
+  raw.split(/\n/).forEach(function (line) {
+    var bar = line.indexOf('|');
+    if (bar < 1) return;
+    var label = line.slice(0, bar).trim();
+    var url = line.slice(bar + 1).trim().replace(/^webcal:/i, 'https:');
+    try {
+      var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+      if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+      var evs = ctParseIcs_(r.getContentText(), label, startStr, endStr);
+      res.events = res.events.concat(evs);
+      res.feeds.push(label + ': ' + evs.length + ' events');
+    } catch (e) {
+      res.failed.push(label);
+      res.feeds.push(label + ': could not read the link (' + e.message + ') — keeping its last events');
+    }
+  });
+  return res;
+}
+
+// Minimal iCalendar reader: VEVENTs with DTSTART/DTEND/SUMMARY/LOCATION, all-day or
+// timed (UTC "Z" or local wall-clock), RRULE (DAILY/WEEKLY/MONTHLY/YEARLY with
+// INTERVAL, COUNT, UNTIL, BYDAY), EXDATE, moved/cancelled single occurrences.
+function ctParseIcs_(text, label, startStr, endStr) {
+  var lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  var vevents = [], cur = null, depth = 0;
+  lines.forEach(function (ln) {
+    if (ln === 'BEGIN:VEVENT') { cur = { exdates: {} }; depth = 0; return; }
+    if (ln === 'END:VEVENT') { if (cur) vevents.push(cur); cur = null; return; }
+    if (!cur) return;
+    if (/^BEGIN:/.test(ln)) { depth++; return; }   // VALARM etc.
+    if (/^END:/.test(ln)) { depth--; return; }
+    if (depth > 0) return;
+    var c = ln.indexOf(':');
+    if (c < 0) return;
+    var head = ln.slice(0, c).split(';'), name = head[0].toUpperCase(), params = {};
+    head.slice(1).forEach(function (p) { var e = p.indexOf('='); if (e > 0) params[p.slice(0, e).toUpperCase()] = p.slice(e + 1); });
+    var val = ln.slice(c + 1);
+    if (name === 'EXDATE') {
+      val.split(',').forEach(function (v) { var d = ctIcsDate_(v, params); if (d) cur.exdates[d.date] = true; });
+    } else {
+      cur[name] = { v: val, p: params };
+    }
+  });
+
+  var unesc = function (s) { return String(s || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim(); };
+  var overrides = {};   // uid → { originalDate: true }
+  var out = [];
+  var push = function (ev, s, e, date) {
+    if (date < startStr || date > endStr) return;
+    out.push({
+      id: 'ics:' + label + ':' + ev.UID.v,
+      title: label + ': ' + (unesc(ev.SUMMARY && ev.SUMMARY.v) || '(no title)'),
+      date: date,
+      start: s.allDay ? '' : s.time,
+      end: s.allDay || !e ? '' : e.time,
+      allDay: s.allDay,
+      location: unesc(ev.LOCATION && ev.LOCATION.v),
+      calendar: label,
+    });
+  };
+
+  // Single moved / cancelled occurrences of a recurring event.
+  vevents.forEach(function (ev) {
+    if (!ev.UID || !ev['RECURRENCE-ID']) return;
+    var rid = ctIcsDate_(ev['RECURRENCE-ID'].v, ev['RECURRENCE-ID'].p);
+    if (!rid) return;
+    (overrides[ev.UID.v] = overrides[ev.UID.v] || {})[rid.date] = true;
+    if (ev.STATUS && /CANCELLED/i.test(ev.STATUS.v)) return;
+    var s = ev.DTSTART && ctIcsDate_(ev.DTSTART.v, ev.DTSTART.p);
+    if (s) push(ev, s, ev.DTEND && ctIcsDate_(ev.DTEND.v, ev.DTEND.p), s.date);
+  });
+
+  vevents.forEach(function (ev) {
+    if (!ev.UID || ev['RECURRENCE-ID'] || !ev.DTSTART) return;
+    if (ev.STATUS && /CANCELLED/i.test(ev.STATUS.v)) return;
+    var s = ctIcsDate_(ev.DTSTART.v, ev.DTSTART.p);
+    if (!s) return;
+    var e = ev.DTEND && ctIcsDate_(ev.DTEND.v, ev.DTEND.p);
+    var skip = overrides[ev.UID.v] || {};
+    var dates = ev.RRULE ? ctExpandRule_(s.date, ev.RRULE.v, endStr) : [s.date];
+    dates.forEach(function (d) {
+      if (ev.exdates[d] || skip[d]) return;
+      push(ev, s, e, d);
+    });
+  });
+  return out;
+}
+
+// "20261210" / "20261210T093000" / "20261209T223000Z" → { date, time, allDay } in Melbourne.
+function ctIcsDate_(v, params) {
+  v = String(v || '').trim();
+  var m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$/);
+  if (!m) return null;
+  if (!m[4] || (params && params.VALUE === 'DATE')) return { date: m[1] + '-' + m[2] + '-' + m[3], time: '', allDay: true };
+  if (m[7] === 'Z') {
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+    return { date: Utilities.formatDate(d, CT_TZ, 'yyyy-MM-dd'), time: Utilities.formatDate(d, CT_TZ, 'HH:mm'), allDay: false };
+  }
+  // Local wall-clock (TZID=Australia/Melbourne on an Australian iPhone) — used as-is.
+  return { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] + ':' + m[5], allDay: false };
+}
+
+// Occurrence dates (YYYY-MM-DD) of an RRULE from the first date up to endStr.
+function ctExpandRule_(first, rule, endStr) {
+  var r = {};
+  rule.split(';').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) r[kv.slice(0, i).toUpperCase()] = kv.slice(i + 1); });
+  var freq = r.FREQ, interval = Math.max(1, parseInt(r.INTERVAL || '1', 10));
+  var count = r.COUNT ? parseInt(r.COUNT, 10) : Infinity;
+  var until = r.UNTIL ? (ctIcsDate_(r.UNTIL, {}) || {}).date : null;
+  var stop = until && until < endStr ? until : endStr;
+  var DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  var p = first.split('-').map(Number);
+  var base = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  var fmt = function (d) { return d.toISOString().slice(0, 10); };
+  var addDays = function (d, n) { return new Date(d.getTime() + n * 86400000); };
+  var byday = (r.BYDAY || '').split(',').filter(String);
+  var out = [], n = 0, guard = 0;
+  var take = function (d) {
+    var s = fmt(d);
+    if (s < first || s > stop || n >= count) return false;
+    n++; out.push(s); return true;
+  };
+
+  if (freq === 'DAILY') {
+    for (var d = base; fmt(d) <= stop && n < count && guard++ < 3000; d = addDays(d, interval)) take(d);
+  } else if (freq === 'WEEKLY') {
+    var days = byday.length ? byday.map(function (b) { return DAYS.indexOf(b.slice(-2)); }).filter(function (x) { return x >= 0; }).sort() : [base.getUTCDay()];
+    var weekStart = addDays(base, -((base.getUTCDay() + 6) % 7));   // Monday of the first week
+    for (var w = weekStart; fmt(w) <= stop && n < count && guard++ < 1000; w = addDays(w, 7 * interval)) {
+      days.map(function (dd) { return addDays(w, (dd + 6) % 7); })
+        .sort(function (a, b) { return a - b; })
+        .forEach(function (d) { if (n < count) take(d); });
+    }
+  } else if (freq === 'MONTHLY' || freq === 'YEARLY') {
+    var step = freq === 'MONTHLY' ? interval : 12 * interval;
+    for (var k = 0; n < count && guard++ < 600; k += step) {
+      var y = p[0], mo = p[1] - 1 + k;
+      var monthStart = new Date(Date.UTC(y, mo, 1));
+      if (fmt(monthStart) > stop) break;
+      if (freq === 'MONTHLY' && byday.length) {
+        // e.g. 2TU (second Tuesday), -1FR (last Friday)
+        byday.forEach(function (b) {
+          var mm = b.match(/^([+-]?\d+)?([A-Z]{2})$/);
+          if (!mm) return;
+          var wd = DAYS.indexOf(mm[2]), nth = parseInt(mm[1] || '1', 10);
+          var last = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
+          var d = nth > 0
+            ? addDays(monthStart, ((wd - monthStart.getUTCDay() + 7) % 7) + (nth - 1) * 7)
+            : addDays(last, -(((last.getUTCDay() - wd + 7) % 7) + (-nth - 1) * 7));
+          if (d.getUTCMonth() === monthStart.getUTCMonth()) take(d);
+        });
+      } else {
+        var d2 = new Date(Date.UTC(y, mo, p[2]));
+        if (d2.getUTCDate() === p[2]) take(d2);   // skip months without that day (e.g. 31st)
+      }
+    }
+  } else {
+    take(base);
+  }
   return out;
 }
 
