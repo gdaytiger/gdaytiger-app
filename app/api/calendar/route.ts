@@ -8,8 +8,8 @@ import { melbNowDate } from '@/app/lib/melbTime';
 // POST (Apps Script, apps-script/CalendarToTasks.js, Bearer CRON_SECRET):
 //   { events: CalEvent[], dryRun?: boolean } — the next 14 days from Jonathan's own calendars.
 //   1. Stores the events in the `calendar_feed` OS block for the widget.
-//   2. Every event becomes a task on its day (via /api/add-task, category ADMIN unless the
-//      event title names a known supplier → ORDER), with time · place as a one-line subtask.
+//   2. Every event becomes a task on its day (via /api/add-task, which sorts it into a heading the
+//      same way as a typed task), with time · place as a one-line subtask.
 //   3. Remembers eventKey → task blockId. An event that moves day has its old task deleted and
 //      a new one added; an event cancelled before it happens has its task deleted. A task you
 //      delete yourself is never re-added (the key stays remembered).
@@ -123,7 +123,8 @@ export async function POST(req: NextRequest) {
   for (const e of toAdd) {
     const r = await fetch(`${origin}/api/add-task`, {
       method: 'POST', headers,
-      body: JSON.stringify({ date: e.date, text: e.title, category: 'ADMIN', recurrence: 'once',
+      // No category: add-task sorts it like a typed task (supplier name → ORDER, else classified).
+      body: JSON.stringify({ date: e.date, text: e.title, recurrence: 'once',
         context: `Calendar${e.calendar ? ` (${e.calendar})` : ''}: ${summaryLine(e)}${e.location ? `\n${e.location}` : ''}` }),
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
