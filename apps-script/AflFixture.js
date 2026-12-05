@@ -12,8 +12,10 @@
 //  Squiggle shows an unscheduled game as Monday 12:00pm (venue time) of its round week; those are left
 //  alone until a real time appears. Then the Calendar sync runs, so To Do tasks follow.
 //
-//  SETUP (one-off): run installAflFixtureWatch. To test without changing anything:
-//  previewAflFixture (logs what it would do).
+//  WHEN IT RUNS: no trigger of its own (the script is at Apps Script's 20-trigger limit).
+//  The Calendar sync (CalendarToTasks.gs, every 15 min) calls aflWeeklyCheck_, which runs
+//  the check once on Monday from 7am. Run syncAflFixture to check now; previewAflFixture
+//  logs what it would do without changing anything.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 var AFL_TEAM_ID   = 15;            // St Kilda in Squiggle
@@ -21,10 +23,21 @@ var AFL_TEAM_NAME = 'St Kilda';
 var AFL_GAME_HOURS = 3;            // calendar event length
 var AFL_UA = 'TigerOS-calendar-sync/1.0'; // Squiggle asks API users to identify themselves
 
+// Kept for the setup step: nothing to install now — it rides on the Calendar sync.
 function installAflFixtureWatch() {
-  sdDeleteTrigger_('syncAflFixture');      // SalesDaily.js helper
-  ScriptApp.newTrigger('syncAflFixture').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
-  Logger.log('AFL fixture watch installed — every Monday ~7am.');
+  Logger.log('AFL fixture watch: runs with the Calendar sync every Monday from 7am — no trigger needed. Checking now…');
+  syncAflFixture();
+}
+
+// Called at the end of every Calendar sync; does the real check once a week (Monday, 7am on).
+// The date is saved BEFORE checking, so the Calendar sync the check itself starts skips this.
+function aflWeeklyCheck_() {
+  var now = new Date();
+  if (Utilities.formatDate(now, CT_TZ, 'u') !== '1' || Number(Utilities.formatDate(now, CT_TZ, 'H')) < 7) return;
+  var today = Utilities.formatDate(now, CT_TZ, 'yyyy-MM-dd');
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('AFL_LAST_CHECK') === today) return;
+  props.setProperty('AFL_LAST_CHECK', today);
   syncAflFixture();
 }
 
