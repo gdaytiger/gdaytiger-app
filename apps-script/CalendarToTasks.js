@@ -284,73 +284,92 @@ function ctExpandRule_(first, rule, endStr) {
   return out;
 }
 
-// Public holidays (national + Victoria) from Google's "Holidays in Australia" calendar.
-// It's a subscribed calendar, so getAllOwnedCalendars() above skips it. If the account isn't
-// subscribed yet, subscribe it (it then shows on the phone too). Observances (Valentine's
-// Day etc.) and other states' holidays are left out. Shown in the widget only: the route
-// doesn't turn holidays into To Do tasks, and they can't be deleted from TigerOS.
+// Public holidays (national + Victoria) from Google's "Holidays in Australia" calendar, plus
+// the café's special days. It's a subscribed calendar, so getAllOwnedCalendars() skips it;
+// if the account isn't subscribed yet, this subscribes it.
+//   Google's description says "Public holiday" (national), "Public holiday in <states>" or
+//   "Observance". We keep national ones and those whose state list includes Victoria, and
+//   drop observances, other states and territories (Cocos Islands etc.).
+//   Google's feed has no Melbourne Cup, Grand Final Friday, Mother's or Father's Day, so
+//   those are worked out here (ctSpecialDays_). Shown in the widget only: never their own
+//   To Do task (the route adds "Plan specials for …" 2 weeks before prep days), never deletable.
 var CT_HOLIDAY_CAL = 'en.australian#holiday@group.v.calendar.google.com';
 var CT_HOLIDAY_LABEL = 'Public holidays';
-// Café days: Mother's Day, Father's Day (observances we keep), AFL Grand Final day (the
-// Saturday after Victoria's "Friday before the AFL Grand Final" holiday) and G'Day Tiger's
-// birthday. prep: true → TigerOS adds a "plan specials" To Do task two weeks before.
 var CT_SPECIAL_LABEL = 'Special days';
 var CT_BIRTHDAY = { month: 12, day: 11, since: 2017, title: "G'Day Tiger's Birthday" };
-var CT_OTHER_STATES = /new south wales|\bnsw\b|queensland|\bqld\b|south australia|\bsa\b|western australia|\bwa\b|tasmania|\btas\b|northern territory|\bnt\b|australian capital territory|\bact\b/i;
 
 function ctHolidays_(start, end) {
   var out = { events: [], failed: [], feeds: [] };
+  var startStr = Utilities.formatDate(start, CT_TZ, 'yyyy-MM-dd'), endStr = Utilities.formatDate(end, CT_TZ, 'yyyy-MM-dd');
   try {
     var cal = CalendarApp.getCalendarById(CT_HOLIDAY_CAL);
     if (!cal) cal = CalendarApp.subscribeToCalendar(CT_HOLIDAY_CAL, { hidden: false, selected: true });
     var skipped = 0;
     cal.getEvents(start, end).forEach(function (ev) {
-      var title = ev.getTitle() || '';
-      var desc = ev.getDescription() || '';
-      var text = title + ' ' + desc;
-      var s0 = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
-      var day0 = Utilities.formatDate(s0, CT_TZ, 'yyyy-MM-dd');
-      if (/grand final/i.test(title) && !/friday/i.test(title)) { skipped++; return; } // we add the day ourselves (below)
-      if (/mother'?s day|father'?s day/i.test(title)) {
-        out.events.push({ id: 'hol:' + ev.getId(), title: title, date: day0, start: '', end: '', allDay: true, location: '',
-          calendar: CT_SPECIAL_LABEL, holiday: true, prep: true });
-        return;
-      }
-      if (/friday/i.test(title) && /grand final/i.test(title) && !CT_OTHER_STATES.test(text.replace(/victoria|\bvic\b/ig, ''))) {
-        // The holiday is the Friday; the Grand Final itself is the next day.
-        var sat = new Date(s0.getTime() + 36 * 3600 * 1000);
-        var satDay = Utilities.formatDate(sat, CT_TZ, 'yyyy-MM-dd');
-        out.events.push({ id: 'hol:afl-gf:' + satDay, title: 'AFL Grand Final', date: satDay, start: '', end: '', allDay: true, location: '',
-          calendar: CT_SPECIAL_LABEL, holiday: true, prep: true });
-      }
-      if (/observance/i.test(desc)) { skipped++; return; }
-      if (CT_OTHER_STATES.test(text) && !/victoria|\bvic\b/i.test(text)) { skipped++; return; }
+      var kind = String(ev.getDescription() || '').split('\n')[0].trim();
+      var vic = kind === 'Public holiday' || (/^Public holiday in /.test(kind) && /\bVictoria\b/.test(kind));
+      if (!vic) { skipped++; return; }
       var s = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
       out.events.push({
         id: 'hol:' + ev.getId(),
-        title: title.replace(/\s*\((victoria|vic)\)\s*$/i, ''),
+        title: String(ev.getTitle() || '').replace(/\s*\((regional holiday|victoria)\)\s*$/i, ''),
         date: Utilities.formatDate(s, CT_TZ, 'yyyy-MM-dd'),
-        start: '', end: '', allDay: true, location: '',
-        calendar: CT_HOLIDAY_LABEL,
-        holiday: true,
+        start: '', end: '', allDay: true, location: '', calendar: CT_HOLIDAY_LABEL, holiday: true,
       });
     });
-    out.feeds.push(CT_HOLIDAY_LABEL + ': ' + out.events.length + ' holidays + special days (' + skipped + ' observances / other states left out)');
-    out.events.forEach(function (e) { Logger.log('CT holiday: ' + e.date + '  ' + e.title + '  [' + e.calendar + ']'); });
+    out.feeds.push(CT_HOLIDAY_LABEL + ': ' + out.events.length + ' (' + skipped + ' observances / other states left out)');
   } catch (err) {
     Logger.log('CT: public holidays failed: ' + err);
-    out.failed.push(CT_SPECIAL_LABEL);
-    out.failed.push(CT_HOLIDAY_LABEL); // keep last-known holidays rather than dropping them
+    out.failed.push(CT_HOLIDAY_LABEL);
     out.feeds.push(CT_HOLIDAY_LABEL + ': FAILED — ' + err);
   }
-  // G'Day Tiger's birthday, every year in the window (not from Google — it's ours).
-  var startStr = Utilities.formatDate(start, CT_TZ, 'yyyy-MM-dd'), endStr = Utilities.formatDate(end, CT_TZ, 'yyyy-MM-dd');
-  for (var y = start.getFullYear(); y <= end.getFullYear(); y++) {
-    var d = y + '-' + ('0' + CT_BIRTHDAY.month).slice(-2) + '-' + ('0' + CT_BIRTHDAY.day).slice(-2);
-    if (d < startStr || d > endStr) continue;
+  var taken = {};
+  out.events.forEach(function (e) { taken[e.date] = true; });
+  var special = ctSpecialDays_(start.getFullYear() - 1, end.getFullYear() + 1)
+    .filter(function (e) { return e.date >= startStr && e.date <= endStr; })
+    .filter(function (e) { return !(e.substitute && taken[e.date]); }); // Google already has that day
+  out.events = out.events.concat(special);
+  out.feeds.push(CT_SPECIAL_LABEL + ': ' + special.filter(function (e) { return e.calendar === CT_SPECIAL_LABEL; }).length);
+  out.events.slice().sort(function (x, y) { return x.date < y.date ? -1 : 1; })
+    .forEach(function (e) { Logger.log('CT holiday: ' + e.date + '  ' + e.title + '  [' + e.calendar + ']' + (e.prep ? '  + plan-specials task' : '')); });
+  return out;
+}
+
+// Days Google's Australian calendar leaves out, worked out by rule:
+//   Melbourne Cup — 1st Tuesday of November (public holiday, metro Melbourne)
+//   AFL Grand Final — last Saturday of September (the AFL's usual date; it can move, e.g.
+//     2020), and Victoria's "Friday before the AFL Grand Final" holiday the day before
+//   Mother's Day — 2nd Sunday of May;  Father's Day — 1st Sunday of September
+//   G'Day Tiger's birthday — 11 December, est. 2017
+//   Weekend substitutes for New Year's, Australia Day, Christmas and Boxing Day (Victorian rules)
+function ctSpecialDays_(fromYear, toYear) {
+  var p2 = function (n) { return ('0' + n).slice(-2); };
+  var ymd = function (d) { return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()); };
+  var nth = function (y, m, wd, n) { var d = new Date(Date.UTC(y, m, 1)); d.setUTCDate(1 + (wd - d.getUTCDay() + 7) % 7 + (n - 1) * 7); return d; };
+  var lastWd = function (y, m, wd) { var d = new Date(Date.UTC(y, m + 1, 0)); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() - wd + 7) % 7); return d; };
+  var ev = function (id, title, date, cal, prep) {
+    return { id: 'special:' + id, title: title, date: date, start: '', end: '', allDay: true, location: '', calendar: cal, holiday: true, prep: !!prep };
+  };
+  var out = [];
+  for (var y = fromYear; y <= toYear; y++) {
+    var gf = lastWd(y, 8, 6);
+    out.push(ev('mothers-day:' + y, "Mother's Day", ymd(nth(y, 4, 0, 2)), CT_SPECIAL_LABEL, true));
+    out.push(ev('fathers-day:' + y, "Father's Day", ymd(nth(y, 8, 0, 1)), CT_SPECIAL_LABEL, true));
+    out.push(ev('afl-gf:' + y, 'AFL Grand Final', ymd(gf), CT_SPECIAL_LABEL, true));
+    out.push(ev('afl-gf-friday:' + y, 'Friday before the AFL Grand Final', ymd(new Date(gf.getTime() - 86400000)), CT_HOLIDAY_LABEL));
+    out.push(ev('melbourne-cup:' + y, 'Melbourne Cup', ymd(nth(y, 10, 2, 1)), CT_HOLIDAY_LABEL));
+    // Victoria's substitute days when a holiday lands on a weekend (Google's feed lacks them).
+    var dow = function (m, d) { return new Date(Date.UTC(y, m, d)).getUTCDay(); };
+    var sub = function (id, title, m, d) { var e = ev(id + ':' + y, title, ymd(new Date(Date.UTC(y, m, d))), CT_HOLIDAY_LABEL); e.substitute = true; out.push(e); };
+    if (dow(0, 1) === 6) sub('nyd-sub', "New Year's Day (substitute)", 0, 3); else if (dow(0, 1) === 0) sub('nyd-sub', "New Year's Day (substitute)", 0, 2);
+    if (dow(0, 26) === 6) sub('aus-sub', 'Australia Day (substitute)', 0, 28); else if (dow(0, 26) === 0) sub('aus-sub', 'Australia Day (substitute)', 0, 27);
+    var xmas = dow(11, 25);
+    if (xmas === 5) sub('boxing-sub', 'Boxing Day (substitute)', 11, 28);                       // Fri → Boxing Sat → Mon 28
+    if (xmas === 6) { sub('xmas-sub', 'Christmas Day (substitute)', 11, 27); sub('boxing-sub', 'Boxing Day (substitute)', 11, 28); }
+    if (xmas === 0) sub('xmas-sub', 'Christmas Day (substitute)', 11, 27);                      // Sun → Boxing Mon 26, Christmas Tue 27
     var n = y - CT_BIRTHDAY.since;
-    out.events.push({ id: 'special:gdt-birthday:' + y, title: CT_BIRTHDAY.title + ' (' + n + (n === 1 ? ' year)' : ' years)'), date: d,
-      start: '', end: '', allDay: true, location: '', calendar: CT_SPECIAL_LABEL, holiday: true });
+    if (n > 0) out.push(ev('gdt-birthday:' + y, CT_BIRTHDAY.title + ' (' + n + (n === 1 ? ' year)' : ' years)'),
+      y + '-' + p2(CT_BIRTHDAY.month) + '-' + p2(CT_BIRTHDAY.day), CT_SPECIAL_LABEL));
   }
   return out;
 }
