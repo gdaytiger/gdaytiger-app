@@ -4,7 +4,7 @@
 //
 //  The games were added as events titled "AFL R17: Adelaide v St Kilda (day TBC)". Rounds
 //  the AFL hasn't scheduled yet are all-day placeholders on the Saturday of their round.
-//  Every Monday this checks Squiggle (api.squiggle.com.au, a free public AFL data service
+//  Every day at 4am this checks Squiggle (api.squiggle.com.au, a free public AFL data service
 //  that follows the official fixture) and, for each game:
 //    • day + time now announced → moves the event to that day, sets the bounce time
 //      (3 hours), and drops "(day TBC)" from the title;
@@ -14,7 +14,7 @@
 //
 //  WHEN IT RUNS: no trigger of its own (the script is at Apps Script's 20-trigger limit).
 //  The Calendar sync (CalendarToTasks.gs, every 15 min) calls aflWeeklyCheck_, which runs
-//  the check once on Monday from 7am. Run syncAflFixture to check now; previewAflFixture
+//  the check once a day from 4am. Run syncAflFixture to check now; previewAflFixture
 //  logs what it would do without changing anything.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -25,15 +25,15 @@ var AFL_UA = 'TigerOS-calendar-sync/1.0'; // Squiggle asks API users to identify
 
 // Kept for the setup step: nothing to install now — it rides on the Calendar sync.
 function installAflFixtureWatch() {
-  Logger.log('AFL fixture watch: runs with the Calendar sync every Monday from 7am — no trigger needed. Checking now…');
+  Logger.log('AFL fixture watch: runs with the Calendar sync every day from 4am — no trigger needed. Checking now…');
   syncAflFixture();
 }
 
-// Called at the end of every Calendar sync; does the real check once a week (Monday, 7am on).
+// Called at the end of every Calendar sync; does the real check once a day (from 4am).
 // The date is saved BEFORE checking, so the Calendar sync the check itself starts skips this.
 function aflWeeklyCheck_() {
   var now = new Date();
-  if (Utilities.formatDate(now, CT_TZ, 'u') !== '1' || Number(Utilities.formatDate(now, CT_TZ, 'H')) < 7) return;
+  if (Number(Utilities.formatDate(now, CT_TZ, 'H')) < 4) return;
   var today = Utilities.formatDate(now, CT_TZ, 'yyyy-MM-dd');
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('AFL_LAST_CHECK') === today) return;
