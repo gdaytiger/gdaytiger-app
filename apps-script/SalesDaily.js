@@ -139,17 +139,7 @@ function refetchSalesDaily() {
 }
 
 // Daily incremental — yesterday's totals + summary refresh.
-// Runs nightly from runDailyPaymentFeeUpdate (PaymentFeeTracker.gs, 1am): its own 12:30am trigger
-// went missing (Dec 2026) and the script is at Apps Script's 20-trigger limit. Once a day only —
-// safe if a trigger of its own is ever added back.
-function runDailySalesUpdateOnce_() {
-  var props = PropertiesService.getScriptProperties();
-  var today = Utilities.formatDate(new Date(), SD_TZ, 'yyyy-MM-dd');
-  if (props.getProperty('SD_LAST_DAILY') === today) return;
-  props.setProperty('SD_LAST_DAILY', today);
-  runDailySalesUpdate();
-}
-
+// Nightly at 12:30am — run by Scheduler.gs (not its own trigger).
 function runDailySalesUpdate() {
   var sheet = sdGetSheet_();
   var end = new Date(); end.setHours(0, 0, 0, 0);  // today 00:00

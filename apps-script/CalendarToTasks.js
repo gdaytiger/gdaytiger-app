@@ -50,7 +50,6 @@ function syncCalendarTasks() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(90 * 1000)) { Logger.log('CT: another sync is running — skipped.'); return; }
   try { ctRun_(false); } finally { lock.releaseLock(); }
-  try { aflWeeklyCheck_(); } catch (err) { Logger.log('AFL check failed: ' + err); }  // AflFixture.gs
 }
 function previewCalendarTasks() { ctRun_(true); }
 

@@ -126,9 +126,6 @@ function runDailyPaymentFeeUpdate() {
   pftUpsertDailyRows_(sheet, daily);
   pftTrimOldRows_(sheet);
   pftComputeAndWriteSummary_(sheet);
-
-  // The nightly sales update rides on this 1am trigger (see runDailySalesUpdateOnce_, SalesDaily.gs).
-  try { runDailySalesUpdateOnce_(); } catch (e) { Logger.log('SalesDaily nightly update failed: ' + e); }
 }
 
 // Diagnostic: log current rolling summary without writing to Notion.

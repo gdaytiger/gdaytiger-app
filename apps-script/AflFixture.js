@@ -12,9 +12,8 @@
 //  Squiggle shows an unscheduled game as Monday 12:00pm (venue time) of its round week; those are left
 //  alone until a real time appears. Then the Calendar sync runs, so To Do tasks follow.
 //
-//  WHEN IT RUNS: no trigger of its own (the script is at Apps Script's 20-trigger limit).
-//  The Calendar sync (CalendarToTasks.gs, every 15 min) calls aflWeeklyCheck_, which runs
-//  the check once a day from 4am. Run syncAflFixture to check now; previewAflFixture
+//  WHEN IT RUNS: daily from 4am, started by Scheduler.gs (no trigger of its own).
+//  Run syncAflFixture to check now; previewAflFixture
 //  logs what it would do without changing anything.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -23,21 +22,9 @@ var AFL_TEAM_NAME = 'St Kilda';
 var AFL_GAME_HOURS = 3;            // calendar event length
 var AFL_UA = 'TigerOS-calendar-sync/1.0'; // Squiggle asks API users to identify themselves
 
-// Kept for the setup step: nothing to install now — it rides on the Calendar sync.
+// Kept for the setup step: nothing to install — Scheduler.gs runs syncAflFixture daily at 4am.
 function installAflFixtureWatch() {
-  Logger.log('AFL fixture watch: runs with the Calendar sync every day from 4am — no trigger needed. Checking now…');
-  syncAflFixture();
-}
-
-// Called at the end of every Calendar sync; does the real check once a day (from 4am).
-// The date is saved BEFORE checking, so the Calendar sync the check itself starts skips this.
-function aflWeeklyCheck_() {
-  var now = new Date();
-  if (Number(Utilities.formatDate(now, CT_TZ, 'H')) < 4) return;
-  var today = Utilities.formatDate(now, CT_TZ, 'yyyy-MM-dd');
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('AFL_LAST_CHECK') === today) return;
-  props.setProperty('AFL_LAST_CHECK', today);
+  Logger.log('AFL fixture watch: Scheduler.gs runs it every day from 4am — no trigger needed. Checking now…');
   syncAflFixture();
 }
 
