@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, CalendarClock, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarClock, X } from 'lucide-react';
 import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle, glassTileStyle } from '@/app/lib/theme';
 
 // Body of the dashboard "Calendar" widget — a normal calendar app:
@@ -68,11 +68,6 @@ export function eventOver(e: CalendarEvent, nowMs: number): boolean {
 // All-day first, then by start time.
 export const eventOrder = (a: CalendarEvent, b: CalendarEvent) =>
   a.allDay === b.allDay ? (a.start || '').padStart(5, '0').localeCompare((b.start || '').padStart(5, '0')) : a.allDay ? -1 : 1;
-function synced(iso: string | null) {
-  if (!iso) return 'Not synced yet';
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  return mins < 1 ? 'Synced just now' : mins < 60 ? `Synced ${mins} min ago` : `Synced ${Math.round(mins / 60)} hr ago`;
-}
 
 export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged }: {
   data: CalendarData;
@@ -172,10 +167,6 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged}
           onEventsChanged={onEventsChanged} />
       )}
-
-      <div className="flex items-center gap-1 text-[10px] uppercase" style={{ color: 'var(--color-ink-muted)' }}>
-        <Clock size={10} aria-hidden /> {synced(data.lastSync).toUpperCase()} · GOOGLE CALENDAR · EVENTS IN THE NEXT 14 DAYS ARE ADDED TO THAT DAY’S TO DO
-      </div>
     </div>
   );
 }
