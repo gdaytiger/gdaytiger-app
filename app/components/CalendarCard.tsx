@@ -597,36 +597,36 @@ function RosterTiles({ data }: { data: RosterCheckData }) {
   const [lo, hi] = data.zone;
   const first = data.days[0], last = data.days[data.days.length - 1];
   const range = first && last ? `${first.weekday} ${Number(first.date.slice(8))} – ${last.weekday} ${Number(last.date.slice(8))}`.toUpperCase() : '';
-  const tile: React.CSSProperties = { ...glassTileStyle, minHeight: '62px' };
-  const label = (s: string) => <div className="text-[10px] font-bold uppercase tracking-widest" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>{s}</div>;
+  // Same 62px tile as the Daily To Do: big figure on the left, heading + grey line beside it.
+  const tile: React.CSSProperties = { ...glassTileStyle, height: '62px' };
+  const big = (v: React.ReactNode, color: string) => (
+    <span className="font-bold tabular-nums leading-none shrink-0" style={{ fontSize: '26px', color }}>{v}</span>
+  );
   return (
     <div className="flex flex-col gap-2">
       <div className="text-xs font-bold tracking-widest uppercase mb-1" style={LABEL}>ROSTER CHECK · NEXT 7 DAYS <span className="ml-1 text-gray-400 font-normal">{range}</span></div>
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-2xl px-3 py-2.5" style={tile}>
-          {label('PROJECTED LABOUR')}
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-bold tabular-nums leading-none" style={{ fontSize: '28px', color: pctColor(t.verdict) }}>
-              {t.projectedPct != null ? Math.round(t.projectedPct) : '—'}<span style={{ fontSize: '15px' }}>%</span>
-            </span>
-          </div>
-          <div className="text-[11px] mt-1 uppercase tabular-nums" style={{ color: 'var(--color-ink-label)' }}>
-            LAST YEAR {t.lyPct != null ? `${Math.round(t.lyPct)}%` : '—'}
-          </div>
-          <div className="text-[10px] mt-0.5 uppercase" style={{ color: pctColor(t.verdict) }}>
-            ZONE {lo}–{hi}%{t.verdict === 'above' && t.projectedPct != null ? ` · ${Math.round(t.projectedPct - hi)} PTS OVER` : ''}
+        <div className="rounded-2xl flex items-center gap-3 px-3 overflow-hidden" style={tile}
+          title={`Zone ${lo}–${hi}%${t.verdict === 'above' && t.projectedPct != null ? ` · ${Math.round(t.projectedPct - hi)} pts over` : ''}`}>
+          {big(<>{t.projectedPct != null ? Math.round(t.projectedPct) : '—'}<span style={{ fontSize: '14px' }}>%</span></>, pctColor(t.verdict))}
+          <div className="min-w-0">
+            <div className="text-sm font-semibold uppercase truncate" style={{ color: 'var(--color-ink-label)' }}>PROJECTED LABOUR</div>
+            <div className="text-xs uppercase tabular-nums truncate" style={{ color: 'var(--color-ink-muted)' }}>
+              LAST YEAR {t.lyPct != null ? `${Math.round(t.lyPct)}%` : '—'} · ZONE {lo}–{hi}%
+            </div>
           </div>
         </div>
-        <div className="rounded-2xl px-3 py-2.5" style={tile}>
-          {label('HOURS ROSTERED')}
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-bold tabular-nums leading-none" style={{ fontSize: '28px', color: 'var(--color-ink-label)' }}>{Math.round(t.hours)}</span>
-            <span className="text-[11px] font-semibold tabular-nums" style={{ color: Math.round(t.hoursVsLy) === 0 ? 'var(--color-ink-muted)' : t.hoursVsLy > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
-              {Math.round(t.hoursVsLy) === 0 ? 'SAME AS LY' : `${t.hoursVsLy > 0 ? '+' : '−'}${Math.abs(Math.round(t.hoursVsLy))} VS LY`}
-            </span>
+        <div className="rounded-2xl flex items-center gap-3 px-3 overflow-hidden" style={tile} title={`${money(t.cost)} wages`}>
+          {big(Math.round(t.hours), 'var(--color-ink-label)')}
+          <div className="min-w-0">
+            <div className="text-sm font-semibold uppercase truncate" style={{ color: 'var(--color-ink-label)' }}>
+              HOURS ROSTERED{' '}
+              <span className="text-xs tabular-nums" style={{ color: Math.round(t.hoursVsLy) === 0 ? 'var(--color-ink-muted)' : t.hoursVsLy > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
+                {Math.round(t.hoursVsLy) === 0 ? 'SAME AS LY' : `${t.hoursVsLy > 0 ? '+' : '−'}${Math.abs(Math.round(t.hoursVsLy))} VS LY`}
+              </span>
+            </div>
+            <div className="text-xs uppercase tabular-nums truncate" style={{ color: 'var(--color-ink-muted)' }}>LY SALES {money(t.lySales)}</div>
           </div>
-          <div className="text-[11px] mt-1 uppercase tabular-nums" style={{ color: 'var(--color-ink-label)' }}>LY SALES {money(t.lySales)}</div>
-          <div className="text-[10px] mt-0.5 uppercase tabular-nums" style={{ color: 'var(--color-ink-muted)' }}>{money(t.cost)} WAGES</div>
         </div>
       </div>
       {(t.open > 0 || t.unpublished > 0) && (
