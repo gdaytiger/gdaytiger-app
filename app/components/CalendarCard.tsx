@@ -47,6 +47,11 @@ function longDate(date: string) {
   const d = new Date(date + 'T00:00:00Z');
   return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
+// "9AM–10AM · PLACE" — the grey line under an event (here and on the Daily To Do).
+export function eventWhen(e: CalendarEvent): string {
+  return [e.allDay ? 'ALL DAY' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`, e.location?.split(',')[0].trim()]
+    .filter(Boolean).join(' · ').toUpperCase();
+}
 function synced(iso: string | null) {
   if (!iso) return 'Not synced yet';
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -247,8 +252,8 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
   }
   rows.sort((a, b) => Number(a.checked) - Number(b.checked));
   // An event whose To Do task is listed shows once — as that task, with the calendar icon.
-  const eventTaskIds = new Set(events.map(e => e.taskId).filter(Boolean));
-  for (const r of rows) if (eventTaskIds.has(r.id)) r.isEvent = true;
+  const eventByTask = new Map(events.filter(e => e.taskId).map(e => [e.taskId!, e]));
+  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.category = eventWhen(e); } }
   const listed = new Set(rows.map(r => r.id));
   const eventTiles = events.filter(e => !(e.taskId && listed.has(e.taskId)));
   const actions = {
@@ -269,7 +274,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
           <div className="flex-1 min-w-0">
             <div className="text-sm leading-snug truncate font-semibold text-gray-800">{e.title.toUpperCase()}</div>
             <p className="text-xs mt-0.5 uppercase truncate text-gray-400">
-              {[e.allDay ? 'ALL DAY' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`, e.location?.split(',')[0]].filter(Boolean).join(' · ')}
+              {eventWhen(e)}
             </p>
           </div>
         </div>

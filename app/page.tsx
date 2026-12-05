@@ -20,7 +20,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
-import CalendarCard, { type CalendarData } from './components/CalendarCard';
+import CalendarCard, { eventWhen, type CalendarData } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -2539,7 +2539,8 @@ export default function Home() {
   const todayStr = data?.todayStr ?? '';
   const calendarToday = calendar?.events?.filter(e => e.date === todayStr).length ?? 0;
   // Daily To Do tasks that came from a calendar event → shown with the calendar icon.
-  const calendarTaskIds = useMemo(() => new Set((calendar?.events || []).map(e => e.taskId).filter((x): x is string => !!x)), [calendar]);
+  // taskId → "9AM–10AM · PLACE", shown as the label line instead of the heading (like the Calendar widget).
+  const calendarTaskLabels = useMemo(() => new Map((calendar?.events || []).filter(e => e.taskId).map(e => [e.taskId!, eventWhen(e)])), [calendar]);
 
   const fetchTaskContext = async () => {
     try {
@@ -3278,7 +3279,7 @@ export default function Home() {
                 rawText: task.text,
                 onRename: (rid: string, rtext: string) => handleRenameTask(rid, rtext, isViewingOtherDay ? 'week' : 'daily', isViewingOtherDay ? selectedDate! : undefined),
                 checked: task.checked,
-                label: (task.isMissed && !task.checked ? `${category || 'ADMIN'} • Not completed yesterday` : category) || undefined,
+                label: (task.isMissed && !task.checked ? `${category || 'ADMIN'} • Not completed yesterday` : calendarTaskLabels.get(task.id) || category) || undefined,
                 missed: task.isMissed && !task.checked,
                 context: taskContext[task.id],
                 onContextSave: handleContextSave,
@@ -3297,7 +3298,7 @@ export default function Home() {
                 // Pinned tasks are highlighted (peach, same recipe as the Week Ahead
                 // today/selected row) so they stand out from the rest of the list.
                 highlight: task.isSticky,
-                isEvent: calendarTaskIds.has(task.id),
+                isEvent: calendarTaskLabels.has(task.id),
                 // Pinned tasks with a linked Projects DB page ("ongoing projects") show
                 // a done/total badge; the checklist itself renders as sibling tiles
                 // below the row (see stickyItems render), not nested inside it.
