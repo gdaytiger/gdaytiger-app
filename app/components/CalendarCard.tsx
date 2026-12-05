@@ -294,17 +294,17 @@ function MonthGrid({ year, month, today, selected, byDay, colours, roster, onPic
             return (
               <div key={i} className="relative" onMouseEnter={() => setPeek(date)} onMouseLeave={() => setPeek(p => (p === date ? null : p))}>
                 <button onClick={() => setPeek(p => (p === date ? null : date))} aria-label={`${longDate(date)} roster`}
-                  className="w-full rounded-xl flex flex-col items-center gap-0.5 px-0.5 py-1 overflow-hidden"
+                  className="w-full rounded-xl flex flex-col items-center md:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
                   style={{ ...PANEL, minHeight: '56px', opacity: past && peek !== date ? 0.6 : 1, ...(peek === date ? glassSelectedStyle : {}) }}>
-                  <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center"
+                  {/* Same layout as the normal month view: date top-left, one label line below. */}
+                  <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center md:self-start md:ml-1"
                     style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
-                  {r && !r.rosterPending && (
-                    <span className="text-[11px] font-bold tabular-nums leading-none" style={{ color: pctColor(r.verdict) }}>
-                      {r.projectedPct != null ? `${Math.round(r.projectedPct)}%` : '—'}
+                  {r && !r.rosterPending ? (
+                    <span className="text-[9px] md:text-[10px] leading-tight tabular-nums md:px-1 flex flex-col md:flex-row md:gap-1.5 items-center md:items-baseline">
+                      <span className="font-bold" style={{ color: pctColor(r.verdict) }}>{r.projectedPct != null ? `${Math.round(r.projectedPct)}%` : '—'}</span>
+                      <span style={{ color: 'var(--color-ink-muted)' }}>{r.rostered.hours}H</span>
                     </span>
-                  )}
-                  {r && !r.rosterPending && <span className="text-[9px] tabular-nums leading-none" style={{ color: 'var(--color-ink-muted)' }}>{r.rostered.hours}H</span>}
-                  {r?.rosterPending && <span className="text-[9px] leading-none" style={{ color: 'var(--color-ink-muted)' }}>—</span>}
+                  ) : r ? <span className="text-[9px] md:px-1 leading-tight" style={{ color: 'var(--color-ink-muted)' }}>—</span> : null}
                 </button>
                 {peek === date && r && <RosterPeek day={r} align={col === 0 ? 'left' : col === 6 ? 'right' : 'center'} />}
               </div>
@@ -621,8 +621,8 @@ function RosterTiles({ data }: { data: RosterCheckData }) {
           {label('HOURS ROSTERED')}
           <div className="flex items-baseline gap-2 mt-1">
             <span className="font-bold tabular-nums leading-none" style={{ fontSize: '28px', color: 'var(--color-ink-label)' }}>{Math.round(t.hours)}</span>
-            <span className="text-[11px] font-semibold tabular-nums" style={{ color: t.hoursVsLy > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
-              {t.hoursVsLy >= 0 ? '+' : '−'}{Math.abs(Math.round(t.hoursVsLy))} VS LY
+            <span className="text-[11px] font-semibold tabular-nums" style={{ color: Math.round(t.hoursVsLy) === 0 ? 'var(--color-ink-muted)' : t.hoursVsLy > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
+              {Math.round(t.hoursVsLy) === 0 ? 'SAME AS LY' : `${t.hoursVsLy > 0 ? '+' : '−'}${Math.abs(Math.round(t.hoursVsLy))} VS LY`}
             </span>
           </div>
           <div className="text-[11px] mt-1 uppercase tabular-nums" style={{ color: 'var(--color-ink-label)' }}>LY SALES {money(t.lySales)}</div>
