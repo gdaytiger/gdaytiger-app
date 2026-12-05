@@ -129,6 +129,8 @@ function doPost(e) {
       result = addCustomIngredient_(payload);
     } else if (action === 'invoiceInbox') {
       result = invoiceInboxAction_(payload);   // InvoiceInbox.js
+    } else if (action === 'calendarEvent') {
+      result = ctAddEventAction_(payload);     // CalendarToTasks.js — "+ ADD EVENT" in the Calendar widget
     } else {
       result = addProduct_(payload);
     }

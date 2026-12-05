@@ -8,9 +8,10 @@ import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle, glassTil
 //   Month view (default) — Mon–Sun grid, event dots, today ringed. Tap a day to open it.
 //   Year view            — 12 mini months; tap one to zoom back in. "Year" button or pinch.
 //   Day panel            — that day's events plus its Daily To Do tasks, with an add-task box.
-// Events come from GET /api/calendar (Google Calendar, synced every 30 min by
+// Events come from GET /api/calendar (Google Calendar, synced on every change by
 // apps-script/CalendarToTasks.js, ~3 months back to a year ahead). Events in the next
 // 14 days are also added to the Daily To Do by that sync.
+// "+ ADD EVENT" (only here) creates a Google Calendar event via /api/calendar/add-event.
 
 export type CalendarEvent = {
   id: string; title: string; date: string;
@@ -51,7 +52,7 @@ function synced(iso: string | null) {
   return mins < 1 ? 'Synced just now' : mins < 60 ? `Synced ${mins} min ago` : `Synced ${Math.round(mins / 60)} hr ago`;
 }
 
-export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged }: {
+export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged }: {
   data: CalendarData;
   today: string;
   checked: Record<string, string[]>;          // date → ticked task ids (same server state the To Do uses)
@@ -59,6 +60,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   onToggleTask: (date: string, id: string, checked: boolean) => void;
   onDeleteTask: (date: string, id: string) => void;
   onTasksChanged: (date: string) => void;     // refresh the dashboard after an add
+  onEventsChanged: (data: CalendarData) => void; // fresh feed after "+ ADD EVENT"
 }) {
   const [ty, tm] = today ? today.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
   const [view, setView] = useState<'month' | 'year'>('month');
@@ -145,7 +147,8 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
 
       {view === 'month' && selected && (
         <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []}
-          renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged} />
+          renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged}
+          onEventsChanged={onEventsChanged} />
       )}
 
       <div className="flex items-center gap-1 text-[10px] uppercase" style={{ color: 'var(--color-ink-muted)' }}>
@@ -200,16 +203,18 @@ function MonthGrid({ year, month, today, selected, byDay, onPick }: {
 
 // The day panel looks exactly like the Daily To Do: events as fixed-height glass tiles
 // (title, then time · place as the grey label line), tasks rendered by the dashboard's
-// own CheckItem via renderTask, and a "+ ADD TASK" tile. Everything in capitals.
-function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged }: {
+// own CheckItem via renderTask, and "+ ADD TASK" / "+ ADD EVENT" tiles. Everything in capitals.
+function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged }: {
   date: string; today: string; events: CalendarEvent[]; checked: string[];
   renderTask: RenderTask;
   onToggleTask: (date: string, id: string, checked: boolean) => void;
   onDeleteTask: (date: string, id: string) => void;
   onTasksChanged: (date: string) => void;
+  onEventsChanged: (data: CalendarData) => void;
 }) {
   const [tasks, setTasks] = useState<DayTask[] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [addingEvent, setAddingEvent] = useState(false);
   const [text, setText] = useState('');
   const past = date < today;
 
@@ -273,7 +278,16 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
         <div className="rounded-2xl flex items-center px-3" style={TILE}><span className="text-sm text-gray-400 uppercase">NOTHING ON THIS DAY</span></div>
       )}
 
-      {!past && (adding ? (
+      {!past && !adding && (addingEvent ? (
+        <EventForm date={date} onCancel={() => setAddingEvent(false)}
+          onAdded={cal => { setAddingEvent(false); onEventsChanged(cal); load(); onTasksChanged(date); }} />
+      ) : (
+        <div onClick={() => setAddingEvent(true)} role="button" className="rounded-2xl cursor-pointer flex items-center gap-3 px-3" style={TILE}>
+          <span className="text-sm text-gray-400 uppercase">+ ADD EVENT</span>
+          <span className="text-xs text-gray-400 uppercase ml-auto">GOOGLE CALENDAR</span>
+        </div>
+      ))}
+      {!past && !addingEvent && (adding ? (
         <div className="rounded-2xl flex items-center gap-2 px-3" style={TILE}>
           <input value={text} onChange={e => setText(e.target.value.toUpperCase())} autoFocus
             onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { setAdding(false); setText(''); } }}
@@ -288,6 +302,72 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
           <span className="text-sm text-gray-400 uppercase">+ ADD TASK</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+// "+ ADD EVENT": name, all day or start–end, place → a Google Calendar event on this day.
+// Typed as-is (so it reads normally on the phone); shown in capitals here.
+function EventForm({ date, onCancel, onAdded }: {
+  date: string; onCancel: () => void; onAdded: (cal: CalendarData) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [allDay, setAllDay] = useState(false);
+  const [start, setStart] = useState('09:00');
+  const [end, setEnd] = useState('10:00');
+  const [location, setLocation] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const timesOk = allDay || (Boolean(start) && Boolean(end) && end > start);
+
+  const save = async () => {
+    if (!title.trim() || !timesOk || saving) return;
+    setSaving(true); setError('');
+    try {
+      const r = await fetch('/api/calendar/add-event', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, title: title.trim(), allDay, start: allDay ? undefined : start, end: allDay ? undefined : end, location: location.trim() || undefined }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Couldn’t add the event');
+      onAdded(j.calendar);
+    } catch (e) {
+      // It may still have been made if Google was just slow — say so, so it isn't added twice.
+      setError(`${(e as Error).message}. Check Google Calendar before trying again.`);
+      setSaving(false);
+    }
+  };
+
+  const field: React.CSSProperties = { background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' };
+  const fieldCls = 'min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all';
+  return (
+    <div className="rounded-2xl flex flex-col gap-2 p-3" style={{ ...glassTileStyle }}>
+      <div className="flex items-center gap-2">
+        <input value={title} onChange={e => setTitle(e.target.value)} autoFocus disabled={saving}
+          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel(); }}
+          placeholder="EVENT NAME" aria-label="Event name" className={`flex-1 ${fieldCls}`} style={field} />
+        <button onClick={onCancel} aria-label="Cancel" disabled={saving} className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <button onClick={() => setAllDay(a => !a)} disabled={saving} style={{ ...glassButtonStyle, ...(allDay ? glassSelectedStyle : {}) }}>ALL DAY</button>
+        {!allDay && (<>
+          <input type="time" value={start} disabled={saving} aria-label="Start time" className={fieldCls} style={field}
+            onChange={e => { const v = e.target.value; setStart(v);
+              // Keep the length when the start moves (default an hour).
+              if (v && (!end || end <= v)) { const [h, m] = v.split(':').map(Number); setEnd(`${pad(Math.min(h + 1, 23))}:${pad(h >= 23 ? 59 : m)}`); } }} />
+          <span className="text-xs text-gray-400">TO</span>
+          <input type="time" value={end} disabled={saving} aria-label="End time" className={fieldCls} style={field} onChange={e => setEnd(e.target.value)} />
+        </>)}
+      </div>
+      <input value={location} onChange={e => setLocation(e.target.value)} disabled={saving}
+        onKeyDown={e => { if (e.key === 'Enter') save(); }}
+        placeholder="PLACE (OPTIONAL)" aria-label="Place" className={fieldCls} style={field} />
+      {!timesOk && <div className="text-xs uppercase" style={{ color: 'var(--color-ink-muted)' }}>END TIME MUST BE AFTER THE START</div>}
+      {error && <div className="text-xs uppercase" style={{ color: 'var(--color-ink-label)' }}>{error.toUpperCase()}</div>}
+      <div className="flex items-center gap-2">
+        <button onClick={save} disabled={!title.trim() || !timesOk || saving} className="disabled:opacity-40" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>
+          {saving ? 'ADDING…' : 'ADD TO CALENDAR'}
+        </button>
+        {saving && <span className="text-xs text-gray-400 uppercase">SAVING TO GOOGLE CALENDAR — A FEW SECONDS</span>}
+      </div>
     </div>
   );
 }

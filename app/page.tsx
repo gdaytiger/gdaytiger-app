@@ -3548,7 +3548,7 @@ export default function Home() {
         {!isPartner && (
           <div style={{ display: openWidgets.has('calendar') ? 'block' : 'none' }}>
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
-              <CalendarCard data={calendar} today={todayStr} checked={serverState}
+              <CalendarCard data={calendar} today={todayStr} checked={serverState} onEventsChanged={setCalendar}
                 renderTask={(t, a) => (
                   <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />

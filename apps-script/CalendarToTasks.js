@@ -24,6 +24,10 @@
 // iPhone: add this Google account under Settings → Calendar → Accounts and
 // events you create on the phone in that calendar flow through here.
 //
+// "+ ADD EVENT" in the TigerOS Calendar widget creates an event in this account's
+// default calendar via the existing web app (AddProduct.js doPost, action
+// 'calendarEvent' → ctAddEventAction_ below), then syncs straight away.
+//
 // First run:  previewCalendarTasks()       → logs what it WOULD add, writes nothing
 //             (first run asks you to allow Calendar access)
 // Go live:    installCalendarTaskTrigger() → on every calendar change + every 15 min
@@ -277,6 +281,31 @@ function ctExpandRule_(first, rule, endStr) {
     take(base);
   }
   return out;
+}
+
+// Web app action (AddProduct.js doPost): { title, date, allDay, start?, end?, location? }
+function ctAddEventAction_(p) {
+  var title = String((p && p.title) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  var date = String((p && p.date) || '');
+  if (!title) return { ok: false, error: 'Give the event a name' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'date required' };
+  var hm = /^\d{1,2}:\d{2}$/;
+  var opts = p.location ? { location: String(p.location).slice(0, 200) } : {};
+  var cal = CalendarApp.getDefaultCalendar();
+  var ev;
+  if (p.allDay || !hm.test(p.start || '')) {
+    ev = cal.createAllDayEvent(title, Utilities.parseDate(date, CT_TZ, 'yyyy-MM-dd'), opts);
+  } else {
+    var start = Utilities.parseDate(date + ' ' + p.start, CT_TZ, 'yyyy-MM-dd HH:mm');
+    var end = hm.test(p.end || '') ? Utilities.parseDate(date + ' ' + p.end, CT_TZ, 'yyyy-MM-dd HH:mm')
+                                   : new Date(start.getTime() + 60 * 60 * 1000);
+    if (end <= start) return { ok: false, error: 'End time must be after the start' };
+    ev = cal.createEvent(title, start, end, opts);
+  }
+  Logger.log('CT: added event "' + title + '" on ' + date);
+  // Sync now so the widget (and the To Do, for the next 14 days) has it when TigerOS refreshes.
+  try { syncCalendarTasks(); } catch (err) { Logger.log('CT: sync after add failed: ' + err); }
+  return { ok: true, id: ev.getId() };
 }
 
 function installCalendarTaskTrigger() {
