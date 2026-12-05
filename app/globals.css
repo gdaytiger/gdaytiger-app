@@ -24,6 +24,13 @@
   --color-ink-label: #6b7280;         /* widget titles, secondary labels */
   --color-ink-muted: #9ca3af;         /* tertiary / placeholder */
 
+  /* Calendar colours — one per calendar in the Calendar widget (yours first, then shared) */
+  --color-cal-1: #c8693a;             /* terracotta: your own calendar */
+  --color-cal-2: #7b6cc9;             /* lilac: first shared calendar (Maddi) */
+  --color-cal-3: #2e8a7e;             /* teal */
+  --color-cal-4: #c0587b;             /* rose */
+  --color-cal-5: #4f78b0;             /* blue */
+
   /* Typeface */
   --font-display: "stolzl", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CalendarClock, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarClock, X, Search, Sparkles } from 'lucide-react';
 import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle, glassTileStyle } from '@/app/lib/theme';
 
 // Body of the dashboard "Calendar" widget — a normal calendar app:
@@ -20,7 +20,7 @@ export type CalendarEvent = {
 };
 export type CalendarData = { events: CalendarEvent[]; lastSync: string | null; error?: string } | null;
 type DayTask = { id: string; text: string; checked?: boolean; isHeader?: boolean };
-export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean };
+export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean; color?: string };
 export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, checked: boolean) => void; onDelete: (id: string) => void }) => React.ReactNode;
 
 const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' };
@@ -47,6 +47,18 @@ function longDate(date: string) {
   const d = new Date(date + 'T00:00:00Z');
   return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
+// One colour per calendar: your own Google calendars first (alphabetical), then shared
+// ones (Maddi's iCloud etc., ids "ics:…"). Up to five; after that colours repeat.
+const CAL_COLOURS = ['var(--color-cal-1)', 'var(--color-cal-2)', 'var(--color-cal-3)', 'var(--color-cal-4)', 'var(--color-cal-5)'];
+export function calendarColours(events: CalendarEvent[]): Map<string, string> {
+  const shared = new Map<string, boolean>();
+  for (const e of events) shared.set(e.calendar || '', e.id.startsWith('ics:'));
+  const names = [...shared.keys()].sort((a, b) => Number(shared.get(a)) - Number(shared.get(b)) || a.localeCompare(b));
+  return new Map(names.map((n, i) => [n, CAL_COLOURS[i % CAL_COLOURS.length]]));
+}
+// Legend name: your own (an email address) shows as "YOU".
+const calendarLabel = (name: string) => (name.includes('@') || !name ? 'YOU' : name.toUpperCase());
+
 // "9AM–10AM · PLACE" — the grey line under an event (here and on the Daily To Do).
 export function eventWhen(e: CalendarEvent): string {
   return [e.allDay ? 'ALL DAY' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`, e.location?.split(',')[0].trim()]
@@ -85,12 +97,26 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   const [year, setYear] = useState(ty);
   const [month, setMonth] = useState(tm - 1);
   const [selected, setSelected] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
 
   const byDay = useMemo(() => {
     const m = new Map<string, CalendarEvent[]>();
     for (const e of data?.events || []) m.set(e.date, [...(m.get(e.date) || []), e]);
     return m;
   }, [data]);
+  const colours = useMemo(() => calendarColours(data?.events || []), [data]);
+  // Search every event the widget has (about 3 months back to a year ahead) by name or place.
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return (data?.events || []).filter(e => e.title.toLowerCase().includes(q) || (e.location || '').toLowerCase().includes(q)).slice(0, 60);
+  }, [data, query]);
+  const openDay = (date: string) => {
+    const [y, m] = date.split('-').map(Number);
+    setYear(y); setMonth(m - 1); setView('month'); setSelected(date);
+    setSearching(false); setQuery('');
+  };
 
   const stepMonth = (dir: 1 | -1) => {
     const t = month + dir;
@@ -124,6 +150,8 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
       <button aria-label={view === 'month' ? 'Next month' : 'Next year'} onClick={() => (view === 'month' ? stepMonth(1) : setYear(y => y + 1))}
         className="p-1 rounded-full" style={{ color: 'var(--color-ink-label)' }}><ChevronRight size={18} /></button>
       <div className="ml-auto flex items-center gap-2">
+        <button onClick={() => { setSearching(s => !s); setQuery(''); }} aria-label="Search events" title="Search events"
+          style={{ ...glassButtonStyle, ...(searching ? glassSelectedStyle : {}), display: 'flex', alignItems: 'center' }}><Search size={14} strokeWidth={2.25} aria-hidden /></button>
         <button onClick={goToday} style={glassButtonStyle}>TODAY</button>
         <button onClick={() => setView(v => (v === 'month' ? 'year' : 'month'))} style={glassButtonStyle}>{view === 'month' ? 'YEAR' : 'MONTH'}</button>
       </div>
@@ -134,8 +162,28 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
     <div className="flex flex-col gap-4" onTouchStart={onTouchStart} onTouchMove={onTouchMove}>
       <div>
         {header}
+        {searching && (
+          <div className="flex flex-col gap-2 mb-3">
+            <input value={query} onChange={e => setQuery(e.target.value)} autoFocus placeholder="SEARCH EVENTS BY NAME OR PLACE" aria-label="Search events"
+              onKeyDown={e => { if (e.key === 'Escape') { setSearching(false); setQuery(''); } }}
+              className="w-full text-sm px-3 py-2 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
+              style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+            {query.trim().length >= 2 && (results.length === 0 ? (
+              <div className="text-xs text-gray-400 uppercase px-1">NO EVENTS MATCH</div>
+            ) : results.map(e => (
+              <button key={e.id + e.date} onClick={() => openDay(e.date)} className="rounded-2xl flex items-center gap-3 px-3 text-left"
+                style={{ ...TILE, opacity: e.date < today ? 0.6 : 1 }}>
+                <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: colours.get(e.calendar || '') }} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm leading-snug truncate font-semibold text-gray-800">{e.title.toUpperCase()}</div>
+                  <p className="text-xs mt-0.5 uppercase truncate text-gray-400">{longDate(e.date).toUpperCase()} · {eventWhen(e)}</p>
+                </div>
+              </button>
+            )))}
+          </div>
+        )}
         {view === 'month' ? (
-          <MonthGrid year={year} month={month} today={today} selected={selected} byDay={byDay}
+          <MonthGrid year={year} month={month} today={today} selected={selected} byDay={byDay} colours={colours}
             onPick={d => setSelected(s => (s === d ? null : d))} />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -163,8 +211,18 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
         )}
       </div>
 
+      {colours.size > 1 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 -mt-2">
+          {[...colours].map(([name, c]) => (
+            <span key={name} className="flex items-center gap-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-label)' }}>
+              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: c }} />{calendarLabel(name)}
+            </span>
+          ))}
+        </div>
+      )}
+
       {view === 'month' && selected && (
-        <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []}
+        <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []} colours={colours}
           renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged}
           onEventsChanged={onEventsChanged} onDeleteEvent={onDeleteEvent} />
       )}
@@ -172,9 +230,9 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   );
 }
 
-function MonthGrid({ year, month, today, selected, byDay, onPick }: {
+function MonthGrid({ year, month, today, selected, byDay, colours, onPick }: {
   year: number; month: number; today: string; selected: string | null;
-  byDay: Map<string, CalendarEvent[]>; onPick: (date: string) => void;
+  byDay: Map<string, CalendarEvent[]>; colours: Map<string, string>; onPick: (date: string) => void;
 }) {
   return (
     <div>
@@ -197,11 +255,11 @@ function MonthGrid({ year, month, today, selected, byDay, onPick }: {
                 style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
               {/* Phone: dots. Wider screens: the first two titles, then "+n". */}
               <span className="flex gap-0.5 md:hidden">
-                {evs.slice(0, 3).map((e, j) => <span key={j} style={{ width: '5px', height: '5px', borderRadius: '50%', background: 'var(--color-ink-label)' }} />)}
+                {evs.slice(0, 3).map((e, j) => <span key={j} style={{ width: '5px', height: '5px', borderRadius: '50%', background: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />)}
               </span>
               <span className="hidden md:flex flex-col gap-0.5 w-full">
                 {evs.slice(0, 2).map((e, j) => (
-                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1 uppercase" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)' }}>
+                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1 uppercase" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}` }}>
                     {(e.allDay ? '' : clock(e.start) + ' ') + e.title.toUpperCase()}
                   </span>
                 ))}
@@ -218,8 +276,8 @@ function MonthGrid({ year, month, today, selected, byDay, onPick }: {
 // The day panel looks exactly like the Daily To Do: events as fixed-height glass tiles
 // (title, then time · place as the grey label line), tasks rendered by the dashboard's
 // own CheckItem via renderTask, and "+ ADD TASK" / "+ ADD EVENT" tiles. Everything in capitals.
-function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent }: {
-  date: string; today: string; events: CalendarEvent[]; checked: string[];
+function DayPanel({ date, today, events, checked, colours, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent }: {
+  date: string; today: string; events: CalendarEvent[]; checked: string[]; colours: Map<string, string>;
   renderTask: RenderTask;
   onToggleTask: (date: string, id: string, checked: boolean) => void;
   onDeleteTask: (date: string, id: string) => void;
@@ -264,7 +322,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
   // An event whose To Do task is listed shows once — as that task, with the calendar icon,
   // at the top in time order. It can't be ticked: it crosses itself off after it's over.
   const eventByTask = new Map(events.filter(e => e.taskId).map(e => [e.taskId!, e]));
-  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.category = eventWhen(e); r.checked = r.checked || eventOver(e, nowMs); } }
+  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.category = eventWhen(e); r.color = colours.get(e.calendar || ''); r.checked = r.checked || eventOver(e, nowMs); } }
   const rank = (r: DayTaskRow) => (r.checked ? 2 : r.isEvent ? 0 : 1);
   rows.sort((a, b) => rank(a) - rank(b) || (a.isEvent && b.isEvent ? eventOrder(eventByTask.get(a.id)!, eventByTask.get(b.id)!) : 0));
   const listed = new Set(rows.map(r => r.id));
@@ -283,7 +341,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
 
       {eventTiles.map(e => (
         <div key={e.id + e.date} className="rounded-2xl flex items-center gap-3 px-3" style={TILE}>
-          <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: 'var(--color-ink-label)' }} />
+          <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />
           <div className="flex-1 min-w-0">
             <div className="text-sm leading-snug truncate font-semibold text-gray-800">{e.title.toUpperCase()}</div>
             <p className="text-xs mt-0.5 uppercase truncate text-gray-400">
@@ -333,11 +391,16 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
   );
 }
 
-// "+ ADD EVENT": name, all day or start–end, place → a Google Calendar event on this day.
+// "+ ADD EVENT": name, day, all day or start–end, place → a Google Calendar event.
+// Or type it in plain English at the top ("Coffee with supplier Tue 2pm at the café") and
+// FILL IN completes the fields (/api/calendar/parse-event) for you to check before adding.
 // Typed as-is (so it reads normally on the phone); shown in capitals here.
-function EventForm({ date, onCancel, onAdded }: {
+function EventForm({ date: dayOpen, onCancel, onAdded }: {
   date: string; onCancel: () => void; onAdded: () => void;
 }) {
+  const [sentence, setSentence] = useState('');
+  const [reading, setReading] = useState(false);
+  const [date, setDate] = useState(dayOpen);
   const [title, setTitle] = useState('');
   const [allDay, setAllDay] = useState(false);
   const [start, setStart] = useState('09:00');
@@ -346,6 +409,29 @@ function EventForm({ date, onCancel, onAdded }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const timesOk = allDay || (Boolean(start) && Boolean(end) && end > start);
+
+  const fillIn = async () => {
+    if (!sentence.trim() || reading || saving) return;
+    setReading(true); setError('');
+    try {
+      const r = await fetch('/api/calendar/parse-event', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: sentence.trim(), date: dayOpen }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Couldn’t read that — fill the event in below');
+      const e = j.event as { title: string; date: string; allDay: boolean; start: string | null; end: string | null; location: string | null };
+      setTitle(e.title); setDate(e.date); setAllDay(e.allDay); setLocation(e.location || '');
+      if (!e.allDay && e.start) {
+        setStart(e.start);
+        const [h, m] = e.start.split(':').map(Number);
+        setEnd(e.end && e.end > e.start ? e.end : `${pad(Math.min(h + 1, 23))}:${pad(h >= 23 ? 59 : m)}`);
+      }
+      setSentence('');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setReading(false);
+    }
+  };
 
   const save = async () => {
     if (!title.trim() || !timesOk || saving) return;
@@ -368,12 +454,23 @@ function EventForm({ date, onCancel, onAdded }: {
   return (
     <div className="rounded-2xl flex flex-col gap-2 p-3" style={{ ...glassTileStyle }}>
       <div className="flex items-center gap-2">
-        <input value={title} onChange={e => setTitle(e.target.value)} autoFocus disabled={saving}
-          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel(); }}
-          placeholder="EVENT NAME" aria-label="Event name" className={`flex-1 ${fieldCls}`} style={field} />
+        <input value={sentence} onChange={e => setSentence(e.target.value)} autoFocus disabled={saving || reading}
+          onKeyDown={e => { if (e.key === 'Enter') fillIn(); if (e.key === 'Escape') onCancel(); }}
+          placeholder="TYPE IT: COFFEE WITH SUPPLIER TUE 2PM AT THE CAFÉ" aria-label="Describe the event in plain English" className={`flex-1 ${fieldCls}`} style={field} />
+        <button onClick={fillIn} disabled={!sentence.trim() || reading || saving} className="disabled:opacity-40 shrink-0"
+          style={{ ...glassButtonStyle, display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <Sparkles size={13} strokeWidth={2.25} aria-hidden />{reading ? 'READING…' : 'FILL IN'}
+        </button>
         <button onClick={onCancel} aria-label="Cancel" disabled={saving} className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
       </div>
+      <div className="flex items-center gap-2">
+        <input value={title} onChange={e => setTitle(e.target.value)} disabled={saving}
+          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel(); }}
+          placeholder="EVENT NAME" aria-label="Event name" className={`flex-1 ${fieldCls}`} style={field} />
+      </div>
       <div className="flex items-center gap-2 flex-wrap">
+        <input type="date" value={date} disabled={saving} aria-label="Day" className={fieldCls} style={field}
+          onChange={e => { if (e.target.value) setDate(e.target.value); }} />
         <button onClick={() => setAllDay(a => !a)} disabled={saving} style={{ ...glassButtonStyle, ...(allDay ? glassSelectedStyle : {}) }}>ALL DAY</button>
         {!allDay && (<>
           <input type="time" value={start} disabled={saving} aria-label="Start time" className={fieldCls} style={field}

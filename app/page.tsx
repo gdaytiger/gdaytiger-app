@@ -20,7 +20,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
-import CalendarCard, { eventWhen, eventOver, eventOrder, type CalendarData, type CalendarEvent } from './components/CalendarCard';
+import CalendarCard, { eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -445,11 +445,12 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
   );
 }
 
-function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent }: {
+function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent, eventColor }: {
   id: string; text: string; checked: boolean;
   // A Google Calendar event's task: shows the calendar icon instead of the checkbox
   // (same as the Calendar widget). Not tickable — it crosses itself off once the event is over.
   isEvent?: boolean;
+  eventColor?: string; // that calendar's colour (Calendar widget legend)
   onChange: (id: string, checked: boolean) => void;
   onDelete?: (id: string) => void;
   onDelegate?: () => void;
@@ -749,7 +750,7 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
       >
         {isEvent ? (
           <div aria-label={checked ? 'Calendar event — over' : 'Calendar event'} title="Crosses itself off half an hour after it ends"
-            className="shrink-0 w-4 h-4 flex items-center justify-center" style={{ marginTop: '2px', color: 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
+            className="shrink-0 w-4 h-4 flex items-center justify-center" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
             <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
           </div>
         ) : (
@@ -2543,6 +2544,7 @@ export default function Home() {
   // label line, sit at the top of the Daily To Do in time order, and can't be ticked — they
   // cross themselves off half an hour after the event ends (nowMs ticks every minute; the
   // calendar sync also records them as done server-side).
+  const calendarColourMap = useMemo(() => calendarColours(calendar?.events || []), [calendar]);
   const calendarTaskEvents = useMemo(() => new Map<string, CalendarEvent>((calendar?.events || []).filter(e => e.taskId).map(e => [e.taskId!, e])), [calendar]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(t); }, []);
@@ -3325,6 +3327,7 @@ export default function Home() {
                 // today/selected row) so they stand out from the rest of the list.
                 highlight: task.isSticky,
                 isEvent: calendarTaskEvents.has(task.id),
+                eventColor: calendarColourMap.get(calendarTaskEvents.get(task.id)?.calendar || ''),
                 // Pinned tasks with a linked Projects DB page ("ongoing projects") show
                 // a done/total badge; the checklist itself renders as sibling tiles
                 // below the row (see stickyItems render), not nested inside it.
@@ -3593,7 +3596,7 @@ export default function Home() {
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
               <CalendarCard data={calendar} today={todayStr} checked={serverState} onEventsChanged={reloadCalendar} onDeleteEvent={deleteCalendarEvent}
                 renderTask={(t, a) => (
-                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent}
+                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent} eventColor={t.color}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />
                 )}
                 onToggleTask={(d, id, c) => {
