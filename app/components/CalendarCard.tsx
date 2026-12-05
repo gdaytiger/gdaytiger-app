@@ -490,7 +490,6 @@ function EventForm({ date: dayOpen, onCancel, onAdded }: {
         <button onClick={save} disabled={!title.trim() || !timesOk || saving} className="disabled:opacity-40" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>
           {saving ? 'ADDING…' : 'ADD TO CALENDAR'}
         </button>
-        {saving && <span className="text-xs text-gray-400 uppercase">SAVING TO GOOGLE CALENDAR — A FEW SECONDS</span>}
       </div>
     </div>
   );
