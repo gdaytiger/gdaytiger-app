@@ -246,6 +246,8 @@ var MR_EXTRA_MAP = (function () {
 function runWeeklyMarginReview() {
   var payload = buildMarginReview_();
   mrWriteToNotion_(payload);
+  // Recipe-based weekly gross margin (WeeklyGM.js) — non-fatal, own Notion block.
+  try { runWeeklyGM(); } catch (e) { Logger.log('Weekly GM failed: %s', e && e.message); }
   Logger.log('Margin review synced: %s flagged item(s), $%s/wk total shortfall, %s green, %s unmatched bucket(s).',
              payload.items.length, payload.totalShortfall, payload.greenCount, payload.unmatched.length);
 }
@@ -658,11 +660,13 @@ function mrFetchSquareBuckets_(startIso, endIso) {
             display:   itemName +
                        (variation && variation !== 'REGULAR' ? ' ' + variation : '') +
                        (modsKey ? ' +' + modsKey : ''),
-            qty: 0, gross: 0,
+            qty: 0, gross: 0, net: 0,
           };
         }
         buckets[key].qty   += parseInt(li.quantity || '1', 10) || 1;
         buckets[key].gross += (li.gross_sales_money && li.gross_sales_money.amount) || 0;
+        // After discounts, GST-inclusive (cents) — WeeklyGM.js divides by 1.1 to match sales_daily net.
+        buckets[key].net   += (li.total_money && li.total_money.amount) || 0;
       });
     });
 

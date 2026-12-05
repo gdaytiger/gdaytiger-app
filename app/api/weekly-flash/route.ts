@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { GROSS_MARGIN } from '../../lib/businessMetrics';
+import { xeroRollingGM } from '../../lib/businessMetrics';
 import { melbNowDate } from '@/app/lib/melbTime';
 import { getRole } from '@/app/lib/auth';
 
@@ -17,8 +17,17 @@ import { getRole } from '@/app/lib/auth';
 // and total % incl owner wage (context only). Replaces the old Deputy
 // self-fetch, which returned empty on Vercel and under-counted payroll 16–34%.
 //
-// Gross margin comes from businessMetrics (monthly Xero). Mix + day-part are
-// rendered from /api/flash-extras (fetched client-side).
+// GROSS MARGIN (Nov 2026): headline = RECIPE GM for the featured week, from the
+// `gm_weekly` block (apps-script/WeeklyGM.js: recipe costings × Square sales,
+// ex-GST, with coverage %). Check = XERO rolling 3-month GM (businessMetrics).
+// ACTUAL (Nov 2026) = INVOICE GM over the last 4 complete weeks: supplier invoices
+// by invoice date (`purchases` block, apps-script/PurchaseLedger.js) vs net sales.
+// Xero is reference only: it has no bills, COGS is coded off bank payments, so it's
+// dated when PAID (Sep 80.7% / Oct 65.3% swings). Gap = invoice GM − recipe GM
+// (both 4-wk): about −4…+2 normal; below −4 leakage (waste/comps/portions); above
+// +2 = invoices missing from Drive or costings set too high. Falls back to Xero
+// 3-month when the ledger doesn't cover 4 weeks yet, and to Xero-only with no recipe.
+// Mix + day-part are rendered from /api/flash-extras (fetched client-side).
 //
 // CD (cash difference, Nov 2026): from the `cash_ledger` block (see
 // app/lib/banking.ts). Counted cash − Square cash, counted days only. Week =
@@ -33,6 +42,21 @@ const NOTION_PAGE_ID = '3403c99c0e858113a941c2118b3cdef9';
 // turnover >$600k (27–35%, owner wages excluded) + common 30–35% café guidance,
 // allowing ~1–2pts for award rises since the 2023–24 ATO data. Set Oct 2026.
 const ZONES = { grossMargin: [65, 75], labour: [35, 38] } as const;
+// Gap (Xero − recipe, pts): green inside [-4, +2], amber to -6, red below -6; amber above +2.
+function gapVerdict(g: number | null) {
+  if (g == null) return null;
+  if (g < -6) return 'leak';
+  if (g < -4) return 'watch';
+  if (g > 2) return 'check';
+  return 'in';
+}
+type PurchaseWeek = { period: string; exGst: number; invoices: number; bySupplier: Record<string, number> };
+type GmWeek = {
+  weekStart: string; weekEnd: string; gm: number | null; coveragePct: number | null;
+  coveredNet: number; totalNet: number; cogs?: number;
+  byCat?: Record<string, { net: number; gm: number | null }>;
+  topUncosted?: { name: string; net: number }[];
+};
 function labourVerdict(v: number | null) {
   if (v == null) return null;
   if (v <= ZONES.labour[0]) return 'in';
@@ -117,7 +141,7 @@ async function readBlocks(keys: string[]): Promise<Record<string, any | null>> {
 
 export async function GET(req: NextRequest) {
   try {
-    const blocks = await readBlocks(['sales_daily', 'labour_weekly', 'cash_ledger']);
+    const blocks = await readBlocks(['sales_daily', 'labour_weekly', 'cash_ledger', 'gm_weekly', 'purchases']);
     const salesBlock = blocks.sales_daily, labourBlock = blocks.labour_weekly, cashBlock = blocks.cash_ledger;
     const days: SalesDay[] = salesBlock?.days || [];
     const labourWeeks: LabourWeek[] = labourBlock?.weeks || [];
@@ -172,15 +196,67 @@ export async function GET(req: NextRequest) {
       firstWeek: Object.keys(cashWeeks).sort().find((k) => k.slice(0, 4) >= year || addDays(k, 6).startsWith(year)) ?? null,
     };
 
+    // Gross margin: recipe (featured week) + Xero rolling 3-month + gap.
+    const gmWeeks: GmWeek[] = blocks.gm_weekly?.weeks || [];
+    const recipeWk = gmWeeks.find((w) => w.weekStart === featStart && w.gm != null) ?? null;
+    const prevRecipeWk = gmWeeks.find((w) => w.weekStart === prevStart && w.gm != null) ?? null;
+    const xero = xeroRollingGM(3);
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+
+    // 4-week window ending with the featured week.
+    const last4 = [0, 7, 14, 21].map((d) => addDays(featStart, -d));
+    const sales4 = last4.every((w) => (wk.get(w)?.net ?? 0) > 0) ? last4.reduce((s, w) => s + (wk.get(w)?.net ?? 0), 0) : null;
+
+    // Recipe GM over the same 4 weeks (cost-weighted), when all 4 are in.
+    const rWeeks = last4.map((w) => gmWeeks.find((g) => g.weekStart === w && g.gm != null && g.cogs != null));
+    const recipe4 = rWeeks.every(Boolean)
+      ? (() => { const cov = rWeeks.reduce((s, g) => s + g!.coveredNet, 0); const cogs = rWeeks.reduce((s, g) => s + (g!.cogs ?? 0), 0); return cov > 0 ? r1((100 * (cov - cogs)) / cov) : null; })()
+      : null;
+
+    // Invoice GM over the same 4 weeks — only once the ledger reaches back that far.
+    const pBlock = blocks.purchases;
+    const pWeeks: PurchaseWeek[] = pBlock?.weeks || [];
+    const ledgerCovers = pWeeks.some((p) => p.period <= last4[3]);
+    const purchases4 = ledgerCovers ? pWeeks.filter((p) => last4.includes(p.period)).reduce((s, p) => s + p.exGst, 0) : null;
+    const invoiceGM = purchases4 != null && sales4 ? r1((100 * (sales4 - purchases4)) / sales4) : null;
+    const topSuppliers = ledgerCovers
+      ? Object.entries(pWeeks.filter((p) => last4.includes(p.period)).reduce((acc, p) => {
+          for (const [k, v] of Object.entries(p.bySupplier)) acc[k] = (acc[k] || 0) + v;
+          return acc;
+        }, {} as Record<string, number>)).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([name, ex]) => ({ name, exGst: round2(ex) }))
+      : [];
+
+    // Gap: invoices vs recipe (4 wk) when possible, else Xero 3-mo vs recipe (week).
+    const gapBasis: 'invoices' | 'xero' | null = invoiceGM != null && recipe4 != null ? 'invoices'
+      : recipeWk?.gm != null && xero ? 'xero' : null;
+    const gap = gapBasis === 'invoices' ? r1(invoiceGM! - recipe4!)
+      : gapBasis === 'xero' ? r1(xero!.pct - recipeWk!.gm!) : null;
+    const gmHeadline = recipeWk?.gm ?? xero?.pct ?? null;
+
     const salesWoW = feat && prev && prev.net > 0 ? round2(((feat.net - prev.net) / prev.net) * 100) : null;
 
     return NextResponse.json({
       ready: !!feat, generatedAt: new Date().toISOString(),
       week: feat, prevWeek: prev, salesWoW,
-      grossMargin: { pct: GROSS_MARGIN.pct, month: GROSS_MARGIN.month, source: GROSS_MARGIN.source },
+      grossMargin: {
+        pct: gmHeadline,
+        recipe: recipeWk ? {
+          pct: recipeWk.gm, coverage: recipeWk.coveragePct,
+          byCat: recipeWk.byCat ?? {}, topUncosted: recipeWk.topUncosted ?? [],
+          prevPct: prevRecipeWk?.gm ?? null,
+        } : null,
+        xero: xero ? { pct: xero.pct, label: xero.label, months: xero.months } : null,
+        invoices: invoiceGM != null ? {
+          pct: invoiceGM, recipe4, purchases: round2(purchases4!), sales: round2(sales4!),
+          from: last4[3], to: addDays(featStart, 6), topSuppliers,
+          flagged: pBlock?.flaggedCount ?? 0, updated: pBlock?.updated ?? null,
+        } : null,
+        gap, gapBasis,
+      },
       zones: ZONES,
       scorecard: {
-        grossMargin: { value: GROSS_MARGIN.pct, verdict: zoneVerdict(GROSS_MARGIN.pct, ZONES.grossMargin) },
+        grossMargin: { value: gmHeadline, verdict: zoneVerdict(gmHeadline, ZONES.grossMargin) },
+        gmGap: { value: gap, verdict: gapVerdict(gap) },
         labour: { value: feat?.labourPct ?? null, verdict: labourVerdict(feat?.labourPct ?? null) },
         salesTrend: { value: salesWoW, verdict: salesWoW == null ? null : (salesWoW >= 0 ? 'up' : 'down') },
       },

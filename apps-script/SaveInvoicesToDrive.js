@@ -89,7 +89,7 @@ const SUPPLIERS = [
   },
   {
     name: "Candied Bakery",
-    query: "from:messaging-service@post.xero.com subject:\"Tea and Cake\" has:attachment filename:pdf"
+    query: "from:messaging-service@post.xero.com subject:(\"Tea & Cake\" OR \"Tea and Cake\") -subject:Statement has:attachment filename:pdf"  // Nov 2026: emails say "Tea & Cake" — old query never matched
   },
   {
     name: "Product Distribution",
