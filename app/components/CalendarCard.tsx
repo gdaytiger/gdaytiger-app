@@ -186,23 +186,26 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   if (!data) return <div className="text-xs text-gray-400 py-6 text-center uppercase">LOADING…</div>;
   if (data.error) return <div className="text-xs text-gray-400 py-6 text-center">COULDN’T LOAD THE CALENDAR — TRY AGAIN SHORTLY.</div>;
 
+  // Two lines: the buttons, then the month selector on its own line above the grid.
   const header = (
-    <div className="flex items-center gap-2 mb-3">
-      <button aria-label={view === 'month' ? 'Previous month' : 'Previous year'} onClick={() => (view === 'month' ? stepMonth(-1) : setYear(y => y - 1))}
-        className="p-1 rounded-full" style={{ color: 'var(--color-ink-label)' }}><ChevronLeft size={18} /></button>
-      <button onClick={() => setView(v => (v === 'month' ? 'year' : 'month'))} className="text-sm tabular-nums" style={{ ...LABEL, letterSpacing: '0.04em' }}
-        title={view === 'month' ? 'Zoom out to the year' : 'Back to the month'}>
-        {view === 'month' ? `${MONTHS[month].toUpperCase()} ${year}` : year}
-      </button>
-      <button aria-label={view === 'month' ? 'Next month' : 'Next year'} onClick={() => (view === 'month' ? stepMonth(1) : setYear(y => y + 1))}
-        className="p-1 rounded-full" style={{ color: 'var(--color-ink-label)' }}><ChevronRight size={18} /></button>
-      <div className="ml-auto flex items-center gap-2">
+    <div className="flex flex-col gap-2 mb-3">
+      <div className="flex items-center gap-2">
         <button onClick={() => { setSearching(s => !s); setQuery(''); }} aria-label="Search events" title="Search events"
           style={{ ...glassButtonStyle, ...(searching ? glassSelectedStyle : {}), display: 'flex', alignItems: 'center' }}><Search size={14} strokeWidth={2.25} aria-hidden /></button>
         <button onClick={goToday} style={glassButtonStyle}>TODAY</button>
         <button onClick={() => setView(v => (v === 'month' ? 'year' : 'month'))} style={glassButtonStyle}>{view === 'month' ? 'YEAR' : 'MONTH'}</button>
         <button onClick={() => { setRosterMode(r => !r); setView('month'); }} aria-label="Roster check" aria-pressed={rosterMode} title="Roster check"
           style={{ ...glassButtonStyle, ...(rosterMode ? glassSelectedStyle : {}), display: 'flex', alignItems: 'center' }}><Users size={14} strokeWidth={2.25} aria-hidden /></button>
+      </div>
+      <div className="flex items-center gap-2">
+        <button aria-label={view === 'month' ? 'Previous month' : 'Previous year'} onClick={() => (view === 'month' ? stepMonth(-1) : setYear(y => y - 1))}
+          className="p-1 rounded-full" style={{ color: 'var(--color-ink-label)' }}><ChevronLeft size={18} /></button>
+        <button onClick={() => setView(v => (v === 'month' ? 'year' : 'month'))} className="text-sm tabular-nums" style={{ ...LABEL, letterSpacing: '0.04em' }}
+          title={view === 'month' ? 'Zoom out to the year' : 'Back to the month'}>
+          {view === 'month' ? `${MONTHS[month].toUpperCase()} ${year}` : year}
+        </button>
+        <button aria-label={view === 'month' ? 'Next month' : 'Next year'} onClick={() => (view === 'month' ? stepMonth(1) : setYear(y => y + 1))}
+          className="p-1 rounded-full" style={{ color: 'var(--color-ink-label)' }}><ChevronRight size={18} /></button>
       </div>
     </div>
   );
