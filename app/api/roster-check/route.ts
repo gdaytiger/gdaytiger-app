@@ -205,12 +205,24 @@ export async function GET(req: NextRequest) {
     const tLyHours = sum((d) => d.lastYear.hours);
     const tSales = sum((d) => d.lastYear.sales || 0);
     const projectedPct = tSales > 0 ? r1(((tHours * RATE) / tSales) * 100) : null;
+    // A typical week's net sales (median of every complete Mon–Sun week on file, Square) —
+    // the Calendar shades weeks whose same week last year traded well above it ("busy weeks").
+    const weekTotals = new Map<string, { sum: number; n: number }>();
+    const daily = new Map<string, number>([...Object.entries(SALES_NET_HISTORY), ...salesLive.entries()]); // live overrides seed
+    for (const [d, v] of daily) {
+      const t = Date.parse(d + 'T00:00:00Z');
+      const monday = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+      const w = weekTotals.get(monday) || { sum: 0, n: 0 };
+      weekTotals.set(monday, { sum: w.sum + v, n: w.n + 1 });
+    }
+    const full = [...weekTotals.values()].filter(w => w.n >= 6).map(w => w.sum).sort((a, b) => a - b); // ≥6: Christmas closed
+    const typicalWeek = full.length ? r2(full[Math.floor(full.length / 2)]) : null;
     const lyPct = tSales > 0 && tLyHours > 0 ? r1(((tLyHours * RATE) / tSales) * 100) : null;
 
     return NextResponse.json({
       generatedAt: new Date().toISOString(),
       range: { start, end, lyStart, lyEnd },
-      rate: RATE, zone: ZONE,
+      rate: RATE, zone: ZONE, typicalWeek,
       totals: {
         hours: r1(tHours), cost: r2(tHours * RATE),
         lyHours: r1(tLyHours), lySales: r2(tSales),

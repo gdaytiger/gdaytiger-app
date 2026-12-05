@@ -45,9 +45,10 @@ function monthCells(y: number, m: number): (number | null)[] {
   const n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
 }
-// Busy weeks (shaded in the month view): 5+ events, or 3+ events and 2+ days rostered above
-// the labour zone. Thursdays don't count towards "above" — it's prep day and runs high by design.
-const BUSY_EVENTS = 5, BUSY_EVENTS_WITH_ROSTER = 3, BUSY_OVER_DAYS = 2;
+// Busy weeks (shaded in the month view): the same week LAST YEAR took at least BUSY_RATIO ×
+// a typical week's net sales in Square (typical = median week on file, from /api/roster-check).
+// Needs last year's sales for 4+ days of the week; the week's figure is their daily average × 7.
+const BUSY_RATIO = 1.25, BUSY_MIN_DAYS = 4;
 const BUSY_BG = 'color-mix(in srgb, var(--color-warning) 14%, rgba(255,255,255,0.55))';
 const addDay = (date: string, n: number) => new Date(Date.parse(date + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -119,6 +120,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   const [rosterMode, setRosterMode] = useState(false);
   const [rosterMonths, setRosterMonths] = useState<Record<string, Record<string, RosterCheckDay> | 'error'>>({});
   const monthKey = `${year}-${pad(month + 1)}`;
+  const [typicalWeek, setTypicalWeek] = useState<number | null>(null); // busy-week baseline (Square)
   const rosterAsked = useRef(new Set<string>()); // months already fetched (or in flight)
   useEffect(() => {
     if (view !== 'month' || rosterAsked.current.has(monthKey)) return; // both modes: busy weeks use it too
@@ -133,6 +135,8 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
         if (parts.some(p => !p || p.error)) throw new Error('deputy');
         const byDate: Record<string, RosterCheckDay> = {};
         for (const p of parts as NonNullable<RosterCheckData>[]) for (const d of p.days || []) byDate[d.date] = d;
+        const tw = (parts as NonNullable<RosterCheckData>[]).find(p => p.typicalWeek)?.typicalWeek;
+        if (tw) setTypicalWeek(tw);
         setRosterMonths(m => ({ ...m, [key]: byDate }));
       })
       .catch(() => { rosterAsked.current.delete(key); setRosterMonths(m => ({ ...m, [key]: 'error' })); });
@@ -145,20 +149,23 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
     return m;
   }, [data]);
   const colours = useMemo(() => calendarColours(data?.events || []), [data]);
-  // Dates (this month) that sit in a busy week — see BUSY_EVENTS above.
+  // Dates (this month) that sit in a busy week — see BUSY_RATIO above. Uses every month loaded
+  // so far, so a week that crosses into the next month counts its days from both.
+  const busyTitle = `Same week last year took 25%+ more than a typical week in Square${typicalWeek ? ` (typical about ${'$'}${(typicalWeek / 1000).toFixed(1)}k)` : ''}`;
   const busy = useMemo(() => {
     const out = new Set<string>();
-    const roster = rosterMonth && typeof rosterMonth === 'object' ? rosterMonth : {};
+    if (!typicalWeek) return out;
+    const ly = new Map<string, number>();
+    for (const m of Object.values(rosterMonths)) if (typeof m === 'object') for (const d of Object.values(m)) if (d.lastYear.sales != null) ly.set(d.date, d.lastYear.sales);
     const cells = monthCells(year, month);
     for (let r = 0; r * 7 < cells.length; r++) {
       const monday = new Date(Date.UTC(year, month, 1 - ((new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7) + r * 7)).toISOString().slice(0, 10);
       const week = Array.from({ length: 7 }, (_, i) => addDay(monday, i));
-      const events = week.reduce((n, d) => n + (byDay.get(d) || []).filter(e => !e.holiday).length, 0);
-      const over = week.filter((d, i) => i !== 3 && roster[d]?.verdict === 'above').length; // i 3 = Thursday
-      if (events >= BUSY_EVENTS || (events >= BUSY_EVENTS_WITH_ROSTER && over >= BUSY_OVER_DAYS)) week.forEach(d => out.add(d));
+      const sales = week.map(d => ly.get(d)).filter((v): v is number => v != null);
+      if (sales.length >= BUSY_MIN_DAYS && (sales.reduce((a, v) => a + v, 0) / sales.length) * 7 >= BUSY_RATIO * typicalWeek) week.forEach(d => out.add(d));
     }
     return out;
-  }, [byDay, rosterMonth, year, month]);
+  }, [rosterMonths, typicalWeek, year, month]);
   // Search every event the widget has (about 3 months back to a year ahead) by name or place.
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -293,7 +300,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           ))}
           {busy.size > 0 && (
             <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-label)' }}
-              title="5+ events, or 3+ events and 2+ days rostered above the labour zone (Thursdays not counted)">
+              title={busyTitle}>
               <span style={{ width: '12px', height: '8px', borderRadius: '3px', background: BUSY_BG, border: '1px solid rgba(0,0,0,0.06)' }} />BUSY WEEK
             </span>
           )}
