@@ -312,7 +312,6 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
       ) : (
         <div onClick={() => setAddingEvent(true)} role="button" className="rounded-2xl cursor-pointer flex items-center gap-3 px-3" style={TILE}>
           <span className="text-sm text-gray-400 uppercase">+ ADD EVENT</span>
-          <span className="text-xs text-gray-400 uppercase ml-auto">GOOGLE CALENDAR</span>
         </div>
       ))}
       {!past && !addingEvent && (adding ? (
