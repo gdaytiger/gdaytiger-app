@@ -297,6 +297,9 @@ var CT_HOLIDAY_CAL = 'en.australian#holiday@group.v.calendar.google.com';
 var CT_HOLIDAY_LABEL = 'Public holidays';
 var CT_SPECIAL_LABEL = 'Special days';
 var CT_BIRTHDAY = { month: 12, day: 11, since: 2017, title: "G'Day Tiger's Birthday" };
+// AFL Grand Final dates the AFL has announced that aren't the last Saturday of September
+// (the default rule). 2027: wildcard finals push it to 2 Oct (afl.com.au, confirmed).
+var CT_GF_DATES = { 2027: '2027-10-02' };
 
 function ctHolidays_(start, end) {
   var out = { events: [], failed: [], feeds: [] };
@@ -337,8 +340,8 @@ function ctHolidays_(start, end) {
 
 // Days Google's Australian calendar leaves out, worked out by rule:
 //   Melbourne Cup — 1st Tuesday of November (public holiday, metro Melbourne)
-//   AFL Grand Final — last Saturday of September (the AFL's usual date; it can move, e.g.
-//     2020), and Victoria's "Friday before the AFL Grand Final" holiday the day before
+//   AFL Grand Final — last Saturday of September unless CT_GF_DATES says otherwise (2020,
+//     2027…), and Victoria's "Friday before the AFL Grand Final" holiday the day before
 //   Mother's Day — 2nd Sunday of May;  Father's Day — 1st Sunday of September
 //   G'Day Tiger's birthday — 11 December, est. 2017
 //   Weekend substitutes for New Year's, Australia Day, Christmas and Boxing Day (Victorian rules)
@@ -352,7 +355,7 @@ function ctSpecialDays_(fromYear, toYear) {
   };
   var out = [];
   for (var y = fromYear; y <= toYear; y++) {
-    var gf = lastWd(y, 8, 6);
+    var gf = CT_GF_DATES[y] ? new Date(Date.UTC(+CT_GF_DATES[y].slice(0, 4), +CT_GF_DATES[y].slice(5, 7) - 1, +CT_GF_DATES[y].slice(8, 10))) : lastWd(y, 8, 6);
     out.push(ev('mothers-day:' + y, "Mother's Day", ymd(nth(y, 4, 0, 2)), CT_SPECIAL_LABEL, true));
     out.push(ev('fathers-day:' + y, "Father's Day", ymd(nth(y, 8, 0, 1)), CT_SPECIAL_LABEL, true));
     out.push(ev('afl-gf:' + y, 'AFL Grand Final', ymd(gf), CT_SPECIAL_LABEL, true));
