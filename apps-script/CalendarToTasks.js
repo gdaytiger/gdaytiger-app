@@ -2,7 +2,9 @@
 // CalendarToTasks.js — Google Calendar → TigerOS Calendar widget + Daily To Do.
 //
 // How it works
-//   1. Every 30 min reads every calendar you OWN in this Google account, from
+//   1. Whenever an event in your Google calendar is added, moved or deleted
+//      (plus every 15 min as a backup, which is also what picks up shared
+//      iCloud calendars), reads every calendar you OWN in this Google account, from
 //      ~3 months back to a year ahead (subscribed calendars like Holidays/Birthdays
 //      are skipped).
 //   2. POSTs them to TigerOS /api/calendar, which shows them in the Calendar
@@ -24,7 +26,7 @@
 //
 // First run:  previewCalendarTasks()       → logs what it WOULD add, writes nothing
 //             (first run asks you to allow Calendar access)
-// Go live:    installCalendarTaskTrigger() → every 30 min
+// Go live:    installCalendarTaskTrigger() → on every calendar change + every 15 min
 // Stop:       removeCalendarTaskTrigger()
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -35,7 +37,16 @@ var CT_TZ = 'Australia/Melbourne';
 // Calendar names to leave out even though you own them (exact names).
 var CT_SKIP_CALENDARS = [];
 
-function syncCalendarTasks() { ctRun_(false); }
+var CT_BACKUP_MINUTES = 15; // backup sync + how often shared iCloud calendars are checked
+
+function syncCalendarTasks() {
+  // Editing one event can fire several change triggers at once; run them one at a time
+  // so two runs never add the same task twice. A run that can't get in skips — the one
+  // holding the lock (or the next) picks up the change.
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(90 * 1000)) { Logger.log('CT: another sync is running — skipped.'); return; }
+  try { ctRun_(false); } finally { lock.releaseLock(); }
+}
 function previewCalendarTasks() { ctRun_(true); }
 
 function ctRun_(dryRun) {
@@ -270,8 +281,16 @@ function ctExpandRule_(first, rule, endStr) {
 
 function installCalendarTaskTrigger() {
   removeCalendarTaskTrigger();
-  ScriptApp.newTrigger('syncCalendarTasks').timeBased().everyMinutes(30).create();
-  Logger.log('CT: trigger installed — every 30 min.');
+  // Instant: Google runs the sync whenever an event in one of your calendars changes.
+  var names = [];
+  CalendarApp.getAllOwnedCalendars().forEach(function (cal) {
+    if (CT_SKIP_CALENDARS.indexOf(cal.getName()) >= 0) return;
+    ScriptApp.newTrigger('syncCalendarTasks').forUserCalendar(cal.getId()).onEventUpdated().create();
+    names.push(cal.getName());
+  });
+  // Backup + shared iCloud calendars (Google can't see changes to those).
+  ScriptApp.newTrigger('syncCalendarTasks').timeBased().everyMinutes(CT_BACKUP_MINUTES).create();
+  Logger.log('CT: triggers installed — on change for ' + names.join(', ') + '; plus every ' + CT_BACKUP_MINUTES + ' min.');
 }
 
 function removeCalendarTaskTrigger() {
