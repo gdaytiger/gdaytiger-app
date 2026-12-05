@@ -45,6 +45,12 @@ function monthCells(y: number, m: number): (number | null)[] {
   const n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
 }
+// Busy weeks (shaded in the month view): 5+ events, or 3+ events and 2+ days rostered above
+// the labour zone. Thursdays don't count towards "above" — it's prep day and runs high by design.
+const BUSY_EVENTS = 5, BUSY_EVENTS_WITH_ROSTER = 3, BUSY_OVER_DAYS = 2;
+const BUSY_BG = 'color-mix(in srgb, var(--color-warning) 14%, rgba(255,255,255,0.55))';
+const addDay = (date: string, n: number) => new Date(Date.parse(date + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
+
 function longDate(date: string) {
   const d = new Date(date + 'T00:00:00Z');
   return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
@@ -109,7 +115,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   const monthKey = `${year}-${pad(month + 1)}`;
   const rosterAsked = useRef(new Set<string>()); // months already fetched (or in flight)
   useEffect(() => {
-    if (!rosterMode || view !== 'month' || rosterAsked.current.has(monthKey)) return;
+    if (view !== 'month' || rosterAsked.current.has(monthKey)) return; // both modes: busy weeks use it too
     rosterAsked.current.add(monthKey);
     const key = monthKey;
     const n = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -124,7 +130,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
         setRosterMonths(m => ({ ...m, [key]: byDate }));
       })
       .catch(() => { rosterAsked.current.delete(key); setRosterMonths(m => ({ ...m, [key]: 'error' })); });
-  }, [rosterMode, view, monthKey, year, month]);
+  }, [view, monthKey, year, month]);
   const rosterMonth = rosterMonths[monthKey];
 
   const byDay = useMemo(() => {
@@ -133,6 +139,20 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
     return m;
   }, [data]);
   const colours = useMemo(() => calendarColours(data?.events || []), [data]);
+  // Dates (this month) that sit in a busy week — see BUSY_EVENTS above.
+  const busy = useMemo(() => {
+    const out = new Set<string>();
+    const roster = rosterMonth && typeof rosterMonth === 'object' ? rosterMonth : {};
+    const cells = monthCells(year, month);
+    for (let r = 0; r * 7 < cells.length; r++) {
+      const monday = new Date(Date.UTC(year, month, 1 - ((new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7) + r * 7)).toISOString().slice(0, 10);
+      const week = Array.from({ length: 7 }, (_, i) => addDay(monday, i));
+      const events = week.reduce((n, d) => n + (byDay.get(d) || []).filter(e => !e.holiday).length, 0);
+      const over = week.filter((d, i) => i !== 3 && roster[d]?.verdict === 'above').length; // i 3 = Thursday
+      if (events >= BUSY_EVENTS || (events >= BUSY_EVENTS_WITH_ROSTER && over >= BUSY_OVER_DAYS)) week.forEach(d => out.add(d));
+    }
+    return out;
+  }, [byDay, rosterMonth, year, month]);
   // Search every event the widget has (about 3 months back to a year ahead) by name or place.
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -212,7 +232,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           </div>
         )}
         {view === 'month' ? (
-          <MonthGrid year={year} month={month} today={today} selected={rosterMode ? null : selected} byDay={byDay} colours={colours}
+          <MonthGrid year={year} month={month} today={today} selected={rosterMode ? null : selected} byDay={byDay} colours={colours} busy={busy}
             roster={rosterMode ? (rosterMonth && typeof rosterMonth === 'object' ? rosterMonth : {}) : null}
             onPick={d => setSelected(s => (s === d ? null : d))} />
         ) : (
@@ -249,13 +269,19 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
       )}
       {rosterMode && <RosterTiles data={rosterCheck} />}
 
-      {!rosterMode && colours.size > 1 && (
+      {!rosterMode && view === 'month' && (colours.size > 1 || busy.size > 0) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 -mt-2">
-          {[...colours].map(([name, c]) => (
+          {colours.size > 1 && [...colours].map(([name, c]) => (
             <span key={name} className="flex items-center gap-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-label)' }}>
               <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: c }} />{calendarLabel(name)}
             </span>
           ))}
+          {busy.size > 0 && (
+            <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-label)' }}
+              title="5+ events, or 3+ events and 2+ days rostered above the labour zone (Thursdays not counted)">
+              <span style={{ width: '12px', height: '8px', borderRadius: '3px', background: BUSY_BG, border: '1px solid rgba(0,0,0,0.06)' }} />BUSY WEEK
+            </span>
+          )}
         </div>
       )}
 
@@ -268,9 +294,9 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   );
 }
 
-function MonthGrid({ year, month, today, selected, byDay, colours, roster, onPick }: {
+function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster, onPick }: {
   year: number; month: number; today: string; selected: string | null;
-  byDay: Map<string, CalendarEvent[]>; colours: Map<string, string>;
+  byDay: Map<string, CalendarEvent[]>; colours: Map<string, string>; busy: Set<string>;
   roster: Record<string, RosterCheckDay> | null;   // roster mode: that month's days from /api/roster-check
   onPick: (date: string) => void;
 }) {
@@ -313,7 +339,7 @@ function MonthGrid({ year, month, today, selected, byDay, colours, roster, onPic
           return (
             <button key={i} onClick={() => onPick(date)} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
               className="rounded-xl flex flex-col items-center md:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
-              style={{ ...PANEL, minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel ? glassSelectedStyle : {}) }}>
+              style={{ ...PANEL, ...(busy.has(date) ? { background: BUSY_BG } : {}), minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel ? glassSelectedStyle : {}) }}>
               <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center md:self-start md:ml-1"
                 style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
               {/* Phone: dots. Wider screens: the first two titles, then "+n". */}
