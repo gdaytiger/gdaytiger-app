@@ -356,11 +356,13 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
             );
           }
           return (
-            <button key={i} onClick={() => onPick(date)}
+            // A div, not a <button>: Safari and Firefox won't start a drag from inside a button.
+            <div key={i} role="button" tabIndex={0} onClick={() => onPick(date)}
+              onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onPick(date); } }}
               onDragOver={ev => { if (!dragging) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; if (dropOn !== date) setDropOn(date); }}
               onDragLeave={() => setDropOn(d => (d === date ? null : d))}
               onDrop={ev => { ev.preventDefault(); const e = dragging; setDragging(null); setDropOn(null); if (e && e.date !== date) onMove(e, date); }} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
-              className="rounded-xl flex flex-col items-center md:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
+              className="rounded-xl flex flex-col items-center md:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left cursor-pointer"
               style={{ ...PANEL, ...(busy.has(date) ? { background: BUSY_BG } : {}), minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel || dropOn === date ? glassSelectedStyle : {}) }}>
               <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center md:self-start md:ml-1"
                 style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
@@ -370,7 +372,7 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
               </span>
               <span className="hidden md:flex flex-col gap-0.5 w-full">
                 {evs.slice(0, 2).map((e, j) => (
-                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1 uppercase"
+                  <span key={j} className="block text-[9px] leading-tight truncate rounded px-1 uppercase"
                     draggable={movable(e)} title={movable(e) ? 'Drag to another day to move it' : undefined}
                     onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', e.id); setDragging(e); }}
                     onDragEnd={() => { setDragging(null); setDropOn(null); }}
@@ -380,7 +382,7 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
                 ))}
                 {evs.length > 2 && <span className="text-[9px] px-1" style={{ color: 'var(--color-ink-muted)' }}>+{evs.length - 2} MORE</span>}
               </span>
-            </button>
+            </div>
           );
         })}
       </div>
