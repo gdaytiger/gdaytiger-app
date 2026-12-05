@@ -69,7 +69,7 @@ export function eventOver(e: CalendarEvent, nowMs: number): boolean {
 export const eventOrder = (a: CalendarEvent, b: CalendarEvent) =>
   a.allDay === b.allDay ? (a.start || '').padStart(5, '0').localeCompare((b.start || '').padStart(5, '0')) : a.allDay ? -1 : 1;
 
-export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged }: {
+export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent }: {
   data: CalendarData;
   today: string;
   checked: Record<string, string[]>;          // date → ticked task ids (same server state the To Do uses)
@@ -77,7 +77,8 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   onToggleTask: (date: string, id: string, checked: boolean) => void;
   onDeleteTask: (date: string, id: string) => void;
   onTasksChanged: (date: string) => void;     // refresh the dashboard after an add
-  onEventsChanged: (data: CalendarData) => void; // fresh feed after "+ ADD EVENT"
+  onEventsChanged: () => void;                 // reload the feed after "+ ADD EVENT"
+  onDeleteEvent: (e: CalendarEvent) => void;   // delete from Google Calendar (and its task)
 }) {
   const [ty, tm] = today ? today.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
   const [view, setView] = useState<'month' | 'year'>('month');
@@ -165,7 +166,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
       {view === 'month' && selected && (
         <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []}
           renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged}
-          onEventsChanged={onEventsChanged} />
+          onEventsChanged={onEventsChanged} onDeleteEvent={onDeleteEvent} />
       )}
     </div>
   );
@@ -217,13 +218,14 @@ function MonthGrid({ year, month, today, selected, byDay, onPick }: {
 // The day panel looks exactly like the Daily To Do: events as fixed-height glass tiles
 // (title, then time · place as the grey label line), tasks rendered by the dashboard's
 // own CheckItem via renderTask, and "+ ADD TASK" / "+ ADD EVENT" tiles. Everything in capitals.
-function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged }: {
+function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent }: {
   date: string; today: string; events: CalendarEvent[]; checked: string[];
   renderTask: RenderTask;
   onToggleTask: (date: string, id: string, checked: boolean) => void;
   onDeleteTask: (date: string, id: string) => void;
   onTasksChanged: (date: string) => void;
-  onEventsChanged: (data: CalendarData) => void;
+  onEventsChanged: () => void;
+  onDeleteEvent: (e: CalendarEvent) => void;
 }) {
   const [tasks, setTasks] = useState<DayTask[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -288,6 +290,10 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
               {eventWhen(e)}
             </p>
           </div>
+          {!e.id.startsWith('ics:') && (
+            <button onClick={() => onDeleteEvent(e)} aria-label="Delete event from Google Calendar" title="Delete from Google Calendar"
+              className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+          )}
         </div>
       ))}
 
@@ -302,7 +308,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
 
       {!past && !adding && (addingEvent ? (
         <EventForm date={date} onCancel={() => setAddingEvent(false)}
-          onAdded={cal => { setAddingEvent(false); onEventsChanged(cal); load(); onTasksChanged(date); }} />
+          onAdded={() => { setAddingEvent(false); onEventsChanged(); load(); onTasksChanged(date); }} />
       ) : (
         <div onClick={() => setAddingEvent(true)} role="button" className="rounded-2xl cursor-pointer flex items-center gap-3 px-3" style={TILE}>
           <span className="text-sm text-gray-400 uppercase">+ ADD EVENT</span>
@@ -331,7 +337,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
 // "+ ADD EVENT": name, all day or start–end, place → a Google Calendar event on this day.
 // Typed as-is (so it reads normally on the phone); shown in capitals here.
 function EventForm({ date, onCancel, onAdded }: {
-  date: string; onCancel: () => void; onAdded: (cal: CalendarData) => void;
+  date: string; onCancel: () => void; onAdded: () => void;
 }) {
   const [title, setTitle] = useState('');
   const [allDay, setAllDay] = useState(false);
@@ -350,7 +356,7 @@ function EventForm({ date, onCancel, onAdded }: {
         body: JSON.stringify({ date, title: title.trim(), allDay, start: allDay ? undefined : start, end: allDay ? undefined : end, location: location.trim() || undefined }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || 'Couldn’t add the event');
-      onAdded(j.calendar);
+      onAdded();
     } catch (e) {
       // It may still have been made if Google was just slow — say so, so it isn't added twice.
       setError(`${(e as Error).message}. Check Google Calendar before trying again.`);

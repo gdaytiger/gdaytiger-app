@@ -2546,6 +2546,17 @@ export default function Home() {
   const calendarTaskEvents = useMemo(() => new Map<string, CalendarEvent>((calendar?.events || []).filter(e => e.taskId).map(e => [e.taskId!, e])), [calendar]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  const reloadCalendar = () => { fetch('/api/calendar').then(r => r.json()).then(d => setCalendar(d)).catch(() => {}); };
+  // Deleting an event in TigerOS deletes it from Google Calendar too (that day's occurrence);
+  // the sync that runs straight after removes its To Do task. Shared iCloud events (Maddi's)
+  // can't be deleted from here — removing their task just takes them off the list.
+  const deleteCalendarEvent = (e: CalendarEvent) => {
+    if (e.id.startsWith('ics:')) return;
+    setCalendar(prev => (prev ? { ...prev, events: prev.events.filter(x => !(x.id === e.id && x.date === e.date)) } : prev));
+    fetch('/api/calendar/delete-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.id, date: e.date }) })
+      .catch(() => {})
+      .finally(() => { reloadCalendar(); refreshAfterMutation({ dashboard: e.date === todayStr }).catch(() => {}); });
+  };
 
   const fetchTaskContext = async () => {
     try {
@@ -3297,9 +3308,12 @@ export default function Home() {
                 onContextSave: handleContextSave,
                 isSticky: task.isSticky,
                 onChange: (id: string, checked: boolean) => toggleTodo(id, checked, isViewingOtherDay ? 'week' : 'daily', isViewingOtherDay ? selectedDate! : undefined, task.isSticky),
-                onDelete: (id: string) => task.isMissed
-                  ? handleDismissMissed(id)
-                  : handleDeleteTask(id, isViewingOtherDay ? 'week' : 'daily', isViewingOtherDay ? selectedDate! : undefined, task.isRecurring),
+                onDelete: (id: string) => {
+                  if (task.isMissed) return handleDismissMissed(id);
+                  const ev = calendarTaskEvents.get(id);
+                  if (ev) deleteCalendarEvent(ev);
+                  return handleDeleteTask(id, isViewingOtherDay ? 'week' : 'daily', isViewingOtherDay ? selectedDate! : undefined, task.isRecurring);
+                },
                 onSwipeRight: () => handleMoveToDay(task.id, task.text, getNextDateStr(isViewingOtherDay ? selectedDate! : todayStr), task.isRecurring, isViewingOtherDay ? selectedDate! : todayStr, category || undefined, task.isSticky),
                 onPin: !isViewingOtherDay && !task.isSticky ? () => handlePinTask(task.id, task.text) : undefined,
                 // "Review pricing" tasks are auto-pinned by content (isReviewPricingTask in
@@ -3577,7 +3591,7 @@ export default function Home() {
         {!isPartner && (
           <div style={{ display: openWidgets.has('calendar') ? 'block' : 'none' }}>
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
-              <CalendarCard data={calendar} today={todayStr} checked={serverState} onEventsChanged={setCalendar}
+              <CalendarCard data={calendar} today={todayStr} checked={serverState} onEventsChanged={reloadCalendar} onDeleteEvent={deleteCalendarEvent}
                 renderTask={(t, a) => (
                   <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />
@@ -3589,6 +3603,8 @@ export default function Home() {
                   else syncCheckedState(id, d, c);
                 }}
                 onDeleteTask={(d, id) => {
+                  const ev = calendarTaskEvents.get(id);
+                  if (ev) deleteCalendarEvent(ev);
                   fetch('/api/delete-task', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blockId: id }) })
                     .then(() => refreshAfterMutation({ dashboard: d === todayStr })).catch(() => {});
                 }}

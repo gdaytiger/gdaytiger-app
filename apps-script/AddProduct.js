@@ -131,6 +131,8 @@ function doPost(e) {
       result = invoiceInboxAction_(payload);   // InvoiceInbox.js
     } else if (action === 'calendarEvent') {
       result = ctAddEventAction_(payload);     // CalendarToTasks.js — "+ ADD EVENT" in the Calendar widget
+    } else if (action === 'calendarDelete') {
+      result = ctDeleteEventAction_(payload);  // CalendarToTasks.js — deleting an event in TigerOS
     } else {
       result = addProduct_(payload);
     }

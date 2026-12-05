@@ -308,6 +308,36 @@ function ctAddEventAction_(p) {
   return { ok: true, id: ev.getId() };
 }
 
+// Web app action (AddProduct.js doPost): { id, date } — deletes that event from Google Calendar
+// (just that day's occurrence of a repeating event), then syncs so its To Do task goes too.
+// Shared iCloud events (ids "ics:…") can't be deleted from here — they belong to the sharer.
+function ctDeleteEventAction_(p) {
+  var id = String((p && p.id) || '');
+  var date = String((p && p.date) || '');
+  if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'id and date required' };
+  if (id.indexOf('ics:') === 0) return { ok: false, error: 'shared', shared: true };
+  var dayStart = Utilities.parseDate(date, CT_TZ, 'yyyy-MM-dd');
+  var dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
+  var found = null;
+  CalendarApp.getAllOwnedCalendars().some(function (cal) {
+    return cal.getEvents(dayStart, dayEnd).some(function (ev) {
+      if (ev.getId() !== id) return false;
+      var s = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
+      if (Utilities.formatDate(s, CT_TZ, 'yyyy-MM-dd') !== date) return false;
+      found = ev; return true;
+    });
+  });
+  if (found) {
+    var title = found.getTitle();
+    found.deleteEvent();
+    Logger.log('CT: deleted event "' + title + '" on ' + date);
+  } else {
+    Logger.log('CT: delete — event ' + id + ' on ' + date + ' already gone');
+  }
+  try { syncCalendarTasks(); } catch (err) { Logger.log('CT: sync after delete failed: ' + err); }
+  return { ok: true, deleted: !!found };
+}
+
 function installCalendarTaskTrigger() {
   removeCalendarTaskTrigger();
   // Instant: Google runs the sync whenever an event in one of your calendars changes.
