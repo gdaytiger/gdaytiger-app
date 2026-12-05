@@ -445,8 +445,11 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
   );
 }
 
-function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink }: {
+function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent }: {
   id: string; text: string; checked: boolean;
+  // A Google Calendar event's task: shows the calendar icon instead of the checkbox
+  // (same as the Calendar widget). Tapping the icon still ticks it off.
+  isEvent?: boolean;
   onChange: (id: string, checked: boolean) => void;
   onDelete?: (id: string) => void;
   onDelegate?: () => void;
@@ -744,9 +747,16 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         }}
         onClick={() => { if (!didSwipeRef.current) { onRowClick?.(); } didSwipeRef.current = false; }}
       >
+        {isEvent && !checked ? (
+          <div onClick={e => { e.stopPropagation(); onChange(id, true); }} role="checkbox" aria-checked={false} aria-label="Calendar event — tick off"
+            className="shrink-0 w-4 h-4 flex items-center justify-center cursor-pointer" style={{ marginTop: '2px', color: 'var(--color-ink-label)' }}>
+            <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+          </div>
+        ) : (
         <div onClick={e => { e.stopPropagation(); onChange(id, !checked); }} className="shrink-0 w-4 h-4 rounded flex items-center justify-center transition-colors cursor-pointer" style={{ background: checked ? 'var(--color-brand-peach)' : 'rgba(255,255,255,0.6)', border: checked ? '1.5px solid var(--color-brand-peach)' : '1.5px solid rgba(0,0,0,0.15)', marginTop: '2px' }}>
           {checked && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4L3.5 6.5L9 1" stroke="#333" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
         </div>
+        )}
         <div className="flex-1 min-w-0">
           {/* Fixed-height tile: title is clamped to one line (full text on hover).
               Extra detail goes in subtasks, never in the title. */}
@@ -2528,6 +2538,8 @@ export default function Home() {
 
   const todayStr = data?.todayStr ?? '';
   const calendarToday = calendar?.events?.filter(e => e.date === todayStr).length ?? 0;
+  // Daily To Do tasks that came from a calendar event → shown with the calendar icon.
+  const calendarTaskIds = useMemo(() => new Set((calendar?.events || []).map(e => e.taskId).filter((x): x is string => !!x)), [calendar]);
 
   const fetchTaskContext = async () => {
     try {
@@ -3285,6 +3297,7 @@ export default function Home() {
                 // Pinned tasks are highlighted (peach, same recipe as the Week Ahead
                 // today/selected row) so they stand out from the rest of the list.
                 highlight: task.isSticky,
+                isEvent: calendarTaskIds.has(task.id),
                 // Pinned tasks with a linked Projects DB page ("ongoing projects") show
                 // a done/total badge; the checklist itself renders as sibling tiles
                 // below the row (see stickyItems render), not nested inside it.
@@ -3550,7 +3563,7 @@ export default function Home() {
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
               <CalendarCard data={calendar} today={todayStr} checked={serverState} onEventsChanged={setCalendar}
                 renderTask={(t, a) => (
-                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined}
+                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />
                 )}
                 onToggleTask={(d, id, c) => {

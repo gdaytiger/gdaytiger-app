@@ -26,6 +26,7 @@ type CalEvent = {
   allDay?: boolean;
   location?: string;
   calendar?: string;
+  taskId?: string;     // GET only: the Daily To Do task this event created (if any)
 };
 type Linked = { blockId: string; date: string; title: string; calendar?: string };
 type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
@@ -77,7 +78,12 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const state = await readOsBlock<FeedState>('calendar_feed');
   const today = ymd(melbNowDate());
-  return NextResponse.json({ events: (state?.events || []).sort(byTime), lastSync: state?.lastSync || null, today });
+  const tasks = state?.tasks || {};
+  const events = (state?.events || []).sort(byTime).map(e => {
+    const l = tasks[keyOf(e)];
+    return l ? { ...e, taskId: l.blockId } : e;
+  });
+  return NextResponse.json({ events, lastSync: state?.lastSync || null, today });
 }
 
 export async function POST(req: NextRequest) {

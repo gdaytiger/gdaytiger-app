@@ -16,10 +16,11 @@ import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle, glassTil
 export type CalendarEvent = {
   id: string; title: string; date: string;
   start?: string; end?: string; allDay?: boolean; location?: string; calendar?: string;
+  taskId?: string; // the Daily To Do task this event created, if any
 };
 export type CalendarData = { events: CalendarEvent[]; lastSync: string | null; error?: string } | null;
 type DayTask = { id: string; text: string; checked?: boolean; isHeader?: boolean };
-export type DayTaskRow = { id: string; text: string; checked: boolean; category: string };
+export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean };
 export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, checked: boolean) => void; onDelete: (id: string) => void }) => React.ReactNode;
 
 const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' };
@@ -245,6 +246,11 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
     if (!inShop) rows.push({ id: t.id, text: t.text, checked: ticked.has(t.id) || Boolean(t.checked), category: cat });
   }
   rows.sort((a, b) => Number(a.checked) - Number(b.checked));
+  // An event whose To Do task is listed shows once — as that task, with the calendar icon.
+  const eventTaskIds = new Set(events.map(e => e.taskId).filter(Boolean));
+  for (const r of rows) if (eventTaskIds.has(r.id)) r.isEvent = true;
+  const listed = new Set(rows.map(r => r.id));
+  const eventTiles = events.filter(e => !(e.taskId && listed.has(e.taskId)));
   const actions = {
     onChange: (id: string, c: boolean) => { if (!id.startsWith('pending-')) onToggleTask(date, id, c); },
     onDelete: (id: string) => { setTasks(prev => (prev || []).filter(t => t.id !== id)); onDeleteTask(date, id); },
@@ -257,7 +263,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
         <span className="ml-2 text-gray-400 font-normal">{rows.filter(r => r.checked).length}/{rows.length} DONE</span>
       </div>
 
-      {events.map(e => (
+      {eventTiles.map(e => (
         <div key={e.id + e.date} className="rounded-2xl flex items-center gap-3 px-3" style={TILE}>
           <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: 'var(--color-ink-label)' }} />
           <div className="flex-1 min-w-0">
@@ -274,7 +280,7 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
       ) : (
         rows.map(r => <React.Fragment key={r.id}>{renderTask(r, actions)}</React.Fragment>)
       )}
-      {tasks !== null && rows.length === 0 && events.length === 0 && (
+      {tasks !== null && rows.length === 0 && eventTiles.length === 0 && (
         <div className="rounded-2xl flex items-center px-3" style={TILE}><span className="text-sm text-gray-400 uppercase">NOTHING ON THIS DAY</span></div>
       )}
 
