@@ -445,12 +445,13 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
   );
 }
 
-function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent, eventColor }: {
+function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent, eventColor, onEventMove }: {
   id: string; text: string; checked: boolean;
   // A Google Calendar event's task: shows the calendar icon instead of the checkbox
   // (same as the Calendar widget). Not tickable — it crosses itself off once the event is over.
   isEvent?: boolean;
   eventColor?: string; // that calendar's colour (Calendar widget legend)
+  onEventMove?: () => void; // Calendar widget: tapping the calendar icon opens "Move to" 
   onChange: (id: string, checked: boolean) => void;
   onDelete?: (id: string) => void;
   onDelegate?: () => void;
@@ -748,7 +749,12 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         }}
         onClick={() => { if (!didSwipeRef.current) { onRowClick?.(); } didSwipeRef.current = false; }}
       >
-        {isEvent ? (
+        {isEvent && onEventMove ? (
+          <button type="button" onClick={e => { e.stopPropagation(); onEventMove(); }} aria-label="Move to another day" title="Move to another day"
+            className="shrink-0 w-4 h-4 flex items-center justify-center p-0" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
+            <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+          </button>
+        ) : isEvent ? (
           <div aria-label={checked ? 'Calendar event — over' : 'Calendar event'} title="Crosses itself off half an hour after it ends"
             className="shrink-0 w-4 h-4 flex items-center justify-center" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
             <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
@@ -3598,6 +3604,7 @@ export default function Home() {
               <CalendarCard data={calendar} today={todayStr} checked={serverState} rosterCheck={rosterCheck} onEventsChanged={reloadCalendar} onDeleteEvent={deleteCalendarEvent} onMoveEvent={moveCalendarEvent}
                 renderTask={(t, a) => (
                   <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent} eventColor={t.color}
+                    onEventMove={t.movable ? () => a.onMove(t.id) : undefined}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />
                 )}
                 onToggleTask={(d, id, c) => {

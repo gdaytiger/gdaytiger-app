@@ -22,8 +22,12 @@ export type CalendarEvent = {
 };
 export type CalendarData = { events: CalendarEvent[]; lastSync: string | null; error?: string } | null;
 type DayTask = { id: string; text: string; checked?: boolean; isHeader?: boolean };
-export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean; color?: string };
-export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, checked: boolean) => void; onDelete: (id: string) => void }) => React.ReactNode;
+export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean; color?: string; movable?: boolean };
+export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, checked: boolean) => void; onDelete: (id: string) => void; onMove: (id: string) => void }) => React.ReactNode;
+
+// Events that can be moved (drag on the month grid, or tap the calendar icon → "Move to"):
+// not holidays / special days, and not read-only shared (iCloud) calendars.
+const canMove = (e: CalendarEvent) => !/^(ics|hol|special):/.test(e.id) && !e.holiday;
 
 const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' };
 const TILE: React.CSSProperties = { minHeight: '62px', ...glassTileStyle }; // Daily To Do tile
@@ -316,7 +320,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
       {!rosterMode && view === 'month' && selected && (
         <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []} colours={colours}
           renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged}
-          onEventsChanged={onEventsChanged} onDeleteEvent={onDeleteEvent} />
+          onEventsChanged={onEventsChanged} onDeleteEvent={onDeleteEvent} onMoveEvent={moveEvent} />
       )}
     </div>
   );
@@ -332,7 +336,7 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
   const [peek, setPeek] = useState<string | null>(null); // roster mode: day whose detail is showing (hover / tap)
   const [dragging, setDragging] = useState<CalendarEvent | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
-  const movable = (e: CalendarEvent) => !e.id.startsWith('ics:') && !e.holiday;
+  const movable = canMove;
   // Labels vs dots follows the CALENDAR's width (container query), not the window's: event
   // labels (draggable) whenever each day square has room, dots only when it's narrow.
   return (
@@ -408,7 +412,7 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
 // The day panel looks exactly like the Daily To Do: events as fixed-height glass tiles
 // (title, then time · place as the grey label line), tasks rendered by the dashboard's
 // own CheckItem via renderTask, and "+ ADD TASK" / "+ ADD EVENT" tiles. Everything in capitals.
-function DayPanel({ date, today, events, checked, colours, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent }: {
+function DayPanel({ date, today, events, checked, colours, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent, onMoveEvent }: {
   date: string; today: string; events: CalendarEvent[]; checked: string[]; colours: Map<string, string>;
   renderTask: RenderTask;
   onToggleTask: (date: string, id: string, checked: boolean) => void;
@@ -416,8 +420,10 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
   onTasksChanged: (date: string) => void;
   onEventsChanged: () => void;
   onDeleteEvent: (e: CalendarEvent) => void;
+  onMoveEvent: (e: CalendarEvent, to: string) => void;
 }) {
   const [tasks, setTasks] = useState<DayTask[] | null>(null);
+  const [moving, setMoving] = useState<CalendarEvent | null>(null); // "Move to" bar open for this event
   const [adding, setAdding] = useState(false);
   const [addingEvent, setAddingEvent] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -454,7 +460,7 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
   // An event whose To Do task is listed shows once — as that task, with the calendar icon,
   // at the top in time order. It can't be ticked: it crosses itself off after it's over.
   const eventByTask = new Map(events.filter(e => e.taskId).map(e => [e.taskId!, e]));
-  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.category = eventWhen(e); r.color = colours.get(e.calendar || ''); r.checked = r.checked || eventOver(e, nowMs); } }
+  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.movable = canMove(e); r.category = eventWhen(e); r.color = colours.get(e.calendar || ''); r.checked = r.checked || eventOver(e, nowMs); } }
   const rank = (r: DayTaskRow) => (r.checked ? 2 : r.isEvent ? 0 : 1);
   rows.sort((a, b) => rank(a) - rank(b) || (a.isEvent && b.isEvent ? eventOrder(eventByTask.get(a.id)!, eventByTask.get(b.id)!) : 0));
   const listed = new Set(rows.map(r => r.id));
@@ -462,6 +468,7 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
   const actions = {
     onChange: (id: string, c: boolean) => { if (!id.startsWith('pending-')) onToggleTask(date, id, c); },
     onDelete: (id: string) => { setTasks(prev => (prev || []).filter(t => t.id !== id)); onDeleteTask(date, id); },
+    onMove: (id: string) => { const e = eventByTask.get(id); if (e) setMoving(e); },
   };
 
   return (
@@ -471,9 +478,20 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
         <span className="ml-2 text-gray-400 font-normal">{rows.filter(r => r.checked).length}/{rows.length} DONE</span>
       </div>
 
+      {moving && (
+        <MoveBar key={moving.id} event={moving} onCancel={() => setMoving(null)}
+          onMove={to => { setMoving(null); if (to !== moving.date) onMoveEvent(moving, to); }} />
+      )}
+
       {eventTiles.map(e => (
         <div key={e.id + e.date} className="rounded-2xl flex items-center gap-3 px-3" style={TILE}>
-          <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />
+          {canMove(e) ? (
+            <button onClick={() => setMoving(e)} aria-label="Move to another day" title="Move to another day" className="shrink-0 p-1 -m-1">
+              <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block', color: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />
+            </button>
+          ) : (
+            <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />
+          )}
           <div className="flex-1 min-w-0">
             <div className="text-sm leading-snug truncate font-semibold text-gray-800">{e.title.toUpperCase()}</div>
             <p className="text-xs mt-0.5 uppercase truncate text-gray-400">
@@ -527,6 +545,29 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
 // Or type it in plain English at the top ("Coffee with supplier Tue 2pm at the café") and
 // FILL IN completes the fields (/api/calendar/parse-event) for you to check before adding.
 // Typed as-is (so it reads normally on the phone); shown in capitals here.
+// "Move to": the phone-friendly way to move an event (dragging is mouse-only). Keeps the
+// event's times; a multi-day event keeps its length. Opened by tapping the calendar icon.
+function MoveBar({ event, onMove, onCancel }: { event: CalendarEvent; onMove: (to: string) => void; onCancel: () => void }) {
+  const [to, setTo] = useState(event.date);
+  const field: React.CSSProperties = { background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' };
+  return (
+    <div className="rounded-2xl flex flex-col gap-2 p-3" style={{ ...glassTileStyle }}>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 min-w-0 text-xs font-bold uppercase tracking-wide truncate" style={{ color: 'var(--color-ink-label)' }}>
+          MOVE {event.title.toUpperCase()} TO
+        </span>
+        <button onClick={onCancel} aria-label="Cancel" className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+      </div>
+      <div className="flex items-center gap-2">
+        <input type="date" value={to} autoFocus aria-label="New day" onChange={e => { if (e.target.value) setTo(e.target.value); }}
+          onKeyDown={e => { if (e.key === 'Enter') onMove(to); if (e.key === 'Escape') onCancel(); }}
+          className="min-w-0 flex-1 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={field} />
+        <button onClick={() => onMove(to)} disabled={to === event.date} className="disabled:opacity-40 shrink-0" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>MOVE</button>
+      </div>
+    </div>
+  );
+}
+
 function EventForm({ date: dayOpen, onCancel, onAdded }: {
   date: string; onCancel: () => void; onAdded: () => void;
 }) {
