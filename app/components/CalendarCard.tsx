@@ -89,7 +89,7 @@ export function eventOver(e: CalendarEvent, nowMs: number): boolean {
 export const eventOrder = (a: CalendarEvent, b: CalendarEvent) =>
   a.allDay === b.allDay ? (a.start || '').padStart(5, '0').localeCompare((b.start || '').padStart(5, '0')) : a.allDay ? -1 : 1;
 
-export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent, rosterCheck }: {
+export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent, onMoveEvent, rosterCheck }: {
   data: CalendarData;
   rosterCheck: RosterCheckData;               // the Roster Check widget's data (next 7 days) for roster mode's summary tiles
   today: string;
@@ -100,7 +100,13 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   onTasksChanged: (date: string) => void;     // refresh the dashboard after an add
   onEventsChanged: () => void;                 // reload the feed after "+ ADD EVENT"
   onDeleteEvent: (e: CalendarEvent) => void;   // delete from Google Calendar (and its task)
+  onMoveEvent: (e: CalendarEvent, to: string) => Promise<{ ok: boolean; error?: string }>; // drag to another day
 }) {
+  const [moveNote, setMoveNote] = useState('');   // why a drag didn't work (e.g. repeating event)
+  const moveEvent = (e: CalendarEvent, to: string) => {
+    setMoveNote('');
+    onMoveEvent(e, to).then(r => { if (!r.ok) setMoveNote((r.error || 'Couldn’t move that event').toUpperCase()); });
+  };
   const [ty, tm] = today ? today.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
   const [view, setView] = useState<'month' | 'year'>('month');
   const [year, setYear] = useState(ty);
@@ -235,7 +241,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           </div>
         )}
         {view === 'month' ? (
-          <MonthGrid year={year} month={month} today={today} selected={rosterMode ? null : selected} byDay={byDay} colours={colours} busy={busy}
+          <MonthGrid year={year} month={month} today={today} selected={rosterMode ? null : selected} byDay={byDay} colours={colours} busy={busy} onMove={moveEvent}
             roster={rosterMode ? (rosterMonth && typeof rosterMonth === 'object' ? rosterMonth : {}) : null}
             onPick={d => setSelected(s => (s === d ? null : d))} />
         ) : (
@@ -272,6 +278,12 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
       )}
       {rosterMode && <RosterTiles data={rosterCheck} />}
 
+      {moveNote && (
+        <div className="text-[10px] uppercase -mt-2 flex items-center gap-2" style={{ color: 'var(--color-warning)' }}>
+          {moveNote}
+          <button onClick={() => setMoveNote('')} aria-label="Dismiss" style={{ color: 'var(--color-ink-muted)' }}><X size={12} /></button>
+        </div>
+      )}
       {!rosterMode && view === 'month' && (colours.size > 1 || busy.size > 0) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 -mt-2">
           {colours.size > 1 && [...colours].map(([name, c]) => (
@@ -297,13 +309,17 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   );
 }
 
-function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster, onPick }: {
+function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster, onPick, onMove }: {
   year: number; month: number; today: string; selected: string | null;
   byDay: Map<string, CalendarEvent[]>; colours: Map<string, string>; busy: Set<string>;
+  onMove: (e: CalendarEvent, to: string) => void;  // drag an event label onto another day (desktop)
   roster: Record<string, RosterCheckDay> | null;   // roster mode: that month's days from /api/roster-check
   onPick: (date: string) => void;
 }) {
   const [peek, setPeek] = useState<string | null>(null); // roster mode: day whose detail is showing (hover / tap)
+  const [dragging, setDragging] = useState<CalendarEvent | null>(null);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  const movable = (e: CalendarEvent) => !e.id.startsWith('ics:') && !e.holiday;
   return (
     <div>
       <div className="grid grid-cols-7 text-center text-[10px] mb-1" style={{ color: 'var(--color-ink-muted)', fontFamily: 'var(--font-display)' }}>
@@ -340,9 +356,12 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
             );
           }
           return (
-            <button key={i} onClick={() => onPick(date)} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
+            <button key={i} onClick={() => onPick(date)}
+              onDragOver={ev => { if (!dragging) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; if (dropOn !== date) setDropOn(date); }}
+              onDragLeave={() => setDropOn(d => (d === date ? null : d))}
+              onDrop={ev => { ev.preventDefault(); const e = dragging; setDragging(null); setDropOn(null); if (e && e.date !== date) onMove(e, date); }} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
               className="rounded-xl flex flex-col items-center md:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
-              style={{ ...PANEL, ...(busy.has(date) ? { background: BUSY_BG } : {}), minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel ? glassSelectedStyle : {}) }}>
+              style={{ ...PANEL, ...(busy.has(date) ? { background: BUSY_BG } : {}), minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel || dropOn === date ? glassSelectedStyle : {}) }}>
               <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center md:self-start md:ml-1"
                 style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
               {/* Phone: dots. Wider screens: the first two titles, then "+n". */}
@@ -351,7 +370,11 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
               </span>
               <span className="hidden md:flex flex-col gap-0.5 w-full">
                 {evs.slice(0, 2).map((e, j) => (
-                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1 uppercase" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}` }}>
+                  <span key={j} className="text-[9px] leading-tight truncate rounded px-1 uppercase"
+                    draggable={movable(e)} title={movable(e) ? 'Drag to another day to move it' : undefined}
+                    onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', e.id); setDragging(e); }}
+                    onDragEnd={() => { setDragging(null); setDropOn(null); }}
+                    style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}`, cursor: movable(e) ? 'grab' : undefined, opacity: dragging === e ? 0.4 : 1 }}>
                     {(e.allDay ? '' : clock(e.start) + ' ') + e.title.toUpperCase()}
                   </span>
                 ))}

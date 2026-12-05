@@ -2560,6 +2560,17 @@ export default function Home() {
       .finally(() => { reloadCalendar(); refreshAfterMutation({ dashboard: e.date === todayStr }).catch(() => {}); });
   };
 
+  // Calendar widget: drag an event to another day → move it in Google Calendar (keeps its times).
+  const moveCalendarEvent = async (e: CalendarEvent, to: string): Promise<{ ok: boolean; error?: string }> => {
+    if (e.id.startsWith('ics:') || e.holiday || e.date === to) return { ok: false };
+    setCalendar(prev => (prev ? { ...prev, events: prev.events.map(x => (x.id === e.id && x.date === e.date ? { ...x, date: to } : x)) } : prev));
+    const j = await fetch('/api/calendar/move-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.id, date: e.date, to }) })
+      .then(r => r.json()).catch(() => ({ ok: false, error: 'Network error' }));
+    reloadCalendar();
+    if (e.date === todayStr || to === todayStr) refreshAfterMutation({ dashboard: true }).catch(() => {});
+    return j;
+  };
+
   const fetchTaskContext = async () => {
     try {
       const d = await fetch('/api/task-context').then(r => r.json());
@@ -3584,7 +3595,7 @@ export default function Home() {
         {!isPartner && (
           <div style={{ display: openWidgets.has('calendar') ? 'block' : 'none' }}>
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
-              <CalendarCard data={calendar} today={todayStr} checked={serverState} rosterCheck={rosterCheck} onEventsChanged={reloadCalendar} onDeleteEvent={deleteCalendarEvent}
+              <CalendarCard data={calendar} today={todayStr} checked={serverState} rosterCheck={rosterCheck} onEventsChanged={reloadCalendar} onDeleteEvent={deleteCalendarEvent} onMoveEvent={moveCalendarEvent}
                 renderTask={(t, a) => (
                   <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent} eventColor={t.color}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />

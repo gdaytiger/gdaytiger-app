@@ -133,6 +133,8 @@ function doPost(e) {
       result = ctAddEventAction_(payload);     // CalendarToTasks.js — "+ ADD EVENT" in the Calendar widget
     } else if (action === 'calendarDelete') {
       result = ctDeleteEventAction_(payload);  // CalendarToTasks.js — deleting an event in TigerOS
+    } else if (action === 'calendarMove') {
+      result = ctMoveEventAction_(payload);    // CalendarToTasks.js — dragging an event to another day
     } else {
       result = addProduct_(payload);
     }

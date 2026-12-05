@@ -429,6 +429,50 @@ function ctDeleteEventAction_(p) {
   return { ok: true, deleted: !!found };
 }
 
+// Web app action (AddProduct.js doPost): { id, date, to } — dragging an event to another day
+// in the Calendar widget. Keeps its times (and length, for multi-day events); then syncs, so
+// its To Do task moves too. Repeating events aren't moved (that would be ambiguous: this one
+// or all of them?) — move those in Google Calendar.
+function ctMoveEventAction_(p) {
+  var id = String((p && p.id) || '');
+  var date = String((p && p.date) || '');
+  var to = String((p && p.to) || '');
+  var re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!id || !re.test(date) || !re.test(to)) return { ok: false, error: 'id, date and to required' };
+  if (id.indexOf('ics:') === 0) return { ok: false, error: 'shared', shared: true };
+  if (date === to) return { ok: true, moved: false };
+  var dayStart = Utilities.parseDate(date, CT_TZ, 'yyyy-MM-dd');
+  var dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
+  var found = null;
+  CalendarApp.getAllOwnedCalendars().some(function (cal) {
+    return cal.getEvents(dayStart, dayEnd).some(function (ev) {
+      if (ev.getId() !== id) return false;
+      var s = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
+      if (Utilities.formatDate(s, CT_TZ, 'yyyy-MM-dd') !== date) return false;
+      found = ev; return true;
+    });
+  });
+  if (!found) return { ok: false, error: 'Event not found — it may have changed in Google Calendar' };
+  if (found.isRecurringEvent()) return { ok: false, recurring: true, error: 'Repeating event — move it in Google Calendar' };
+  if (found.isAllDayEvent()) {
+    var aStart = found.getAllDayStartDate(), aEnd = found.getAllDayEndDate();   // end is exclusive
+    var days = Math.round((aEnd.getTime() - aStart.getTime()) / 86400000);
+    var newStart = Utilities.parseDate(to, CT_TZ, 'yyyy-MM-dd');
+    if (days <= 1) found.setAllDayDate(newStart);
+    else found.setAllDayDates(newStart, new Date(newStart.getTime() + days * 86400000));
+  } else {
+    // Same clock times on the new day (wall-clock, so it's right across daylight saving).
+    var st = found.getStartTime(), en = found.getEndTime();
+    var hm = function (d) { return Utilities.formatDate(d, CT_TZ, 'HH:mm'); };
+    var span = Math.round((Utilities.parseDate(Utilities.formatDate(en, CT_TZ, 'yyyy-MM-dd'), CT_TZ, 'yyyy-MM-dd').getTime() - dayStart.getTime()) / 86400000);
+    var toEnd = Utilities.formatDate(new Date(Utilities.parseDate(to, CT_TZ, 'yyyy-MM-dd').getTime() + span * 86400000 + 12 * 3600000), CT_TZ, 'yyyy-MM-dd');
+    found.setTime(Utilities.parseDate(to + ' ' + hm(st), CT_TZ, 'yyyy-MM-dd HH:mm'), Utilities.parseDate(toEnd + ' ' + hm(en), CT_TZ, 'yyyy-MM-dd HH:mm'));
+  }
+  Logger.log('CT: moved "' + found.getTitle() + '" ' + date + ' → ' + to);
+  try { syncCalendarTasks(); } catch (err) { Logger.log('CT: sync after move failed: ' + err); }
+  return { ok: true, moved: true };
+}
+
 function installCalendarTaskTrigger() {
   removeCalendarTaskTrigger();
   // Instant: Google runs the sync whenever an event in one of your calendars changes.
