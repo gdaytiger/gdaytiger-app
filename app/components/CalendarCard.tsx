@@ -18,6 +18,7 @@ export type CalendarEvent = {
   id: string; title: string; date: string;
   start?: string; end?: string; allDay?: boolean; location?: string; calendar?: string;
   taskId?: string; // the Daily To Do task this event created, if any
+  holiday?: boolean; // public holiday (national + Victoria) — read-only, no To Do task
 };
 export type CalendarData = { events: CalendarEvent[]; lastSync: string | null; error?: string } | null;
 type DayTask = { id: string; text: string; checked?: boolean; isHeader?: boolean };
@@ -49,12 +50,12 @@ function longDate(date: string) {
   return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 // One colour per calendar: your own Google calendars first (alphabetical), then shared
-// ones (Maddi's iCloud etc., ids "ics:…"). Up to five; after that colours repeat.
+// ones (Maddi's iCloud etc., ids "ics:…"), then public holidays. Up to five; then they repeat.
 const CAL_COLOURS = ['var(--color-cal-1)', 'var(--color-cal-2)', 'var(--color-cal-3)', 'var(--color-cal-4)', 'var(--color-cal-5)'];
 export function calendarColours(events: CalendarEvent[]): Map<string, string> {
-  const shared = new Map<string, boolean>();
-  for (const e of events) shared.set(e.calendar || '', e.id.startsWith('ics:'));
-  const names = [...shared.keys()].sort((a, b) => Number(shared.get(a)) - Number(shared.get(b)) || a.localeCompare(b));
+  const rank = new Map<string, number>();
+  for (const e of events) rank.set(e.calendar || '', e.holiday ? 2 : e.id.startsWith('ics:') ? 1 : 0);
+  const names = [...rank.keys()].sort((a, b) => rank.get(a)! - rank.get(b)! || a.localeCompare(b));
   return new Map(names.map((n, i) => [n, CAL_COLOURS[i % CAL_COLOURS.length]]));
 }
 // Legend name: your own (an email address) shows as "YOU".
@@ -410,7 +411,7 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
               {eventWhen(e)}
             </p>
           </div>
-          {!e.id.startsWith('ics:') && (
+          {!e.id.startsWith('ics:') && !e.holiday && (
             <button onClick={() => onDeleteEvent(e)} aria-label="Delete event from Google Calendar" title="Delete from Google Calendar"
               className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
           )}

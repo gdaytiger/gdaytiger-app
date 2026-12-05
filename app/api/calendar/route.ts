@@ -28,6 +28,7 @@ type CalEvent = {
   location?: string;
   calendar?: string;
   taskId?: string;     // GET only: the Daily To Do task this event created (if any)
+  holiday?: boolean;   // public holiday (ids "hol:…") — shown in the widget, never a To Do task
 };
 type Linked = { blockId: string; date: string; title: string; calendar?: string; done?: boolean };
 type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
@@ -68,6 +69,7 @@ function clean(raw: unknown): CalEvent | null {
     start: e.allDay ? undefined : hm(e.start), end: e.allDay ? undefined : hm(e.end),
     allDay: Boolean(e.allDay) || !hm(e.start),
     location: typeof e.location === 'string' ? e.location.trim().slice(0, 120) || undefined : undefined,
+    holiday: e.holiday === true || e.id.startsWith('hol:') || undefined,
     calendar: typeof e.calendar === 'string' ? e.calendar.slice(0, 60) : undefined,
   };
 }
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
   const linked: Record<string, Linked> = { ...(state.tasks || {}) };
 
   const current = new Set(events.map(keyOf));
-  const toAdd = events.filter(e => e.date >= today && e.date <= lastTaskDay && !linked[keyOf(e)]);
+  const toAdd = events.filter(e => !e.holiday && e.date >= today && e.date <= lastTaskDay && !linked[keyOf(e)]);
   // Linked tasks whose event has moved day or been cancelled — only for days not yet passed
   // (past "once" tasks clear themselves; deleting them would just be noise).
   const toRemove = Object.entries(linked).filter(([k, l]) => !current.has(k) && l.date >= today && !failed.has(l.calendar || ''));

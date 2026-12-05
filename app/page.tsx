@@ -2553,7 +2553,7 @@ export default function Home() {
   // the sync that runs straight after removes its To Do task. Shared iCloud events (Maddi's)
   // can't be deleted from here — removing their task just takes them off the list.
   const deleteCalendarEvent = (e: CalendarEvent) => {
-    if (e.id.startsWith('ics:')) return;
+    if (e.id.startsWith('ics:') || e.holiday) return;
     setCalendar(prev => (prev ? { ...prev, events: prev.events.filter(x => !(x.id === e.id && x.date === e.date)) } : prev));
     fetch('/api/calendar/delete-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.id, date: e.date }) })
       .catch(() => {})

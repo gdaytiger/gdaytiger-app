@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
   const id = typeof b?.id === 'string' ? b.id.slice(0, 200) : '';
   const date = typeof b?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : '';
   if (!id || !date) return NextResponse.json({ ok: false, error: 'id and date required' }, { status: 400 });
+  if (id.startsWith('hol:')) return NextResponse.json({ ok: false, error: 'Public holidays can’t be deleted' }, { status: 400 });
   if (id.startsWith('ics:')) return NextResponse.json({ ok: false, shared: true, error: 'Shared calendar events can only be removed by whoever shared them' }, { status: 400 });
 
   const r = await fetch(`${url}?secret=${encodeURIComponent(secret)}`, {

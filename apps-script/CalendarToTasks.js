@@ -114,7 +114,8 @@ function ctCollect_() {
   var startStr = Utilities.formatDate(start, CT_TZ, 'yyyy-MM-dd');
   var endStr = Utilities.formatDate(end, CT_TZ, 'yyyy-MM-dd');
   var ics = ctIcsFeeds_(startStr, endStr);
-  return { events: out.concat(ics.events), failed: ics.failed, feeds: ics.feeds };
+  var hol = ctHolidays_(start, end);
+  return { events: out.concat(ics.events, hol.events), failed: ics.failed.concat(hol.failed), feeds: ics.feeds.concat(hol.feeds) };
 }
 
 // ── Shared iCloud / ICS calendars ───────────────────────────────────────────
@@ -279,6 +280,46 @@ function ctExpandRule_(first, rule, endStr) {
     }
   } else {
     take(base);
+  }
+  return out;
+}
+
+// Public holidays (national + Victoria) from Google's "Holidays in Australia" calendar.
+// It's a subscribed calendar, so getAllOwnedCalendars() above skips it. If the account isn't
+// subscribed yet, subscribe it (it then shows on the phone too). Observances (Valentine's
+// Day etc.) and other states' holidays are left out. Shown in the widget only: the route
+// doesn't turn holidays into To Do tasks, and they can't be deleted from TigerOS.
+var CT_HOLIDAY_CAL = 'en.australian#holiday@group.v.calendar.google.com';
+var CT_HOLIDAY_LABEL = 'Public holidays';
+var CT_OTHER_STATES = /new south wales|\bnsw\b|queensland|\bqld\b|south australia|\bsa\b|western australia|\bwa\b|tasmania|\btas\b|northern territory|\bnt\b|australian capital territory|\bact\b/i;
+
+function ctHolidays_(start, end) {
+  var out = { events: [], failed: [], feeds: [] };
+  try {
+    var cal = CalendarApp.getCalendarById(CT_HOLIDAY_CAL);
+    if (!cal) cal = CalendarApp.subscribeToCalendar(CT_HOLIDAY_CAL, { hidden: false, selected: true });
+    var skipped = 0;
+    cal.getEvents(start, end).forEach(function (ev) {
+      var title = ev.getTitle() || '';
+      var desc = ev.getDescription() || '';
+      var text = title + ' ' + desc;
+      if (/observance/i.test(desc)) { skipped++; return; }
+      if (CT_OTHER_STATES.test(text) && !/victoria|\bvic\b/i.test(text)) { skipped++; return; }
+      var s = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
+      out.events.push({
+        id: 'hol:' + ev.getId(),
+        title: title.replace(/\s*\((victoria|vic)\)\s*$/i, ''),
+        date: Utilities.formatDate(s, CT_TZ, 'yyyy-MM-dd'),
+        start: '', end: '', allDay: true, location: '',
+        calendar: CT_HOLIDAY_LABEL,
+        holiday: true,
+      });
+    });
+    out.feeds.push(CT_HOLIDAY_LABEL + ': ' + out.events.length + ' holidays (' + skipped + ' observances / other states left out)');
+  } catch (err) {
+    Logger.log('CT: public holidays failed: ' + err);
+    out.failed.push(CT_HOLIDAY_LABEL); // keep last-known holidays rather than dropping them
+    out.feeds.push(CT_HOLIDAY_LABEL + ': FAILED — ' + err);
   }
   return out;
 }
