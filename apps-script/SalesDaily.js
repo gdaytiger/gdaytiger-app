@@ -34,6 +34,21 @@ var SD_TZ              = 'Australia/Melbourne';
 var SD_GST_DIVISOR     = 1.1;
 
 var SD_PK_LOCATION  = 'SD_LOCATION_ID';
+
+// Which Square orders count as a sale — shared by SalesDaily, MorningBrief, MarginReview and
+// TakeawayCupCounter. COMPLETED orders, plus OPEN orders that are fully paid: me&u (table QR
+// ordering, via Doshii) leaves its orders OPEN because the pickup is never marked collected,
+// though they're paid in full. Counting COMPLETED only dropped ~10 orders / ~5% of sales a day.
+// Open orders with money still owing (an unpaid tab) are not counted.
+var SQ_SALE_STATES = ['COMPLETED', 'OPEN'];
+function sqIsSale_(o) {
+  if (o.state === 'COMPLETED') return true;
+  if (o.state !== 'OPEN') return false;
+  var paid = (o.tenders || []).reduce(function (a, t) { return a + ((t.amount_money && t.amount_money.amount) || 0); }, 0);
+  var total = (o.total_money && o.total_money.amount) || 0;
+  var due = o.net_amount_due_money ? o.net_amount_due_money.amount : total - paid;
+  return paid > 0 && due <= 0;
+}
 var SD_PK_BF_END    = 'SD_BACKFILL_END';
 var SD_PK_BF_DONE   = 'SD_BACKFILL_DONE';
 
@@ -110,6 +125,18 @@ function extendSalesDailyHistory() {
   Logger.log('SalesDaily: extending back from %s to %s days — backfill runs every 10 min, then stops itself.', oldest || 'today', SD_ROLLING_DAYS);
 }
 
+// One-off after the me&u fix (orders left OPEN but paid): re-fetch the whole window from today
+// back, so every day includes me&u. 30 days per step every 10 min — about 2½ hours for 400 days.
+// Rows are overwritten in place (sdUpsertDailyRows_); Notion is written at the end.
+function refetchSalesDaily() {
+  var props = PropertiesService.getScriptProperties();
+  props.deleteProperty(SD_PK_BF_DONE);
+  props.deleteProperty(SD_PK_BF_END);          // start from today
+  sdDeleteTrigger_('runSalesDailyBackfillStep');
+  ScriptApp.newTrigger('runSalesDailyBackfillStep').timeBased().everyMinutes(10).create();
+  Logger.log('SalesDaily: re-fetching %s days (incl. paid open orders, e.g. me&u) — every 10 min, then stops itself.', SD_ROLLING_DAYS);
+}
+
 // Daily incremental — yesterday's totals + summary refresh.
 function runDailySalesUpdate() {
   var sheet = sdGetSheet_();
@@ -150,7 +177,7 @@ function sdFetchDailyTotals_(startInclusive, endExclusive) {
       query: {
         filter: {
           date_time_filter: { created_at: { start_at: startIso, end_at: endIso } },
-          state_filter: { states: ['COMPLETED'] }
+          state_filter: { states: SQ_SALE_STATES }
         },
         sort: { sort_field: 'CREATED_AT', sort_order: 'ASC' }
       },
@@ -171,7 +198,7 @@ function sdFetchDailyTotals_(startInclusive, endExclusive) {
     }
 
     var json = JSON.parse(resp.getContentText());
-    (json.orders || []).forEach(function (o) {
+    (json.orders || []).filter(sqIsSale_).forEach(function (o) {
       var key = Utilities.formatDate(new Date(o.created_at), SD_TZ, 'yyyy-MM-dd');
       var total = (o.total_money && o.total_money.amount) || 0;
       var tip   = (o.total_tip_money && o.total_tip_money.amount) || 0;
@@ -418,7 +445,7 @@ function sdFetchWeekOrders_(startInclusive, endExclusive) {
       location_ids: [locationId],
       query: {
         filter: { date_time_filter: { created_at: { start_at: startInclusive.toISOString(), end_at: endExclusive.toISOString() } },
-                  state_filter: { states: ['COMPLETED'] } },
+                  state_filter: { states: SQ_SALE_STATES } },
         sort: { sort_field: 'CREATED_AT', sort_order: 'ASC' }
       }, limit: 500
     };
@@ -430,7 +457,7 @@ function sdFetchWeekOrders_(startInclusive, endExclusive) {
     });
     if (resp.getResponseCode() !== 200) { Logger.log('SD week orders failed: %s', resp.getResponseCode()); break; }
     var json = JSON.parse(resp.getContentText());
-    out = out.concat(json.orders || []);
+    out = out.concat((json.orders || []).filter(sqIsSale_));
     cursor = json.cursor || null; safety++;
   } while (cursor && safety < 100);
   return out;

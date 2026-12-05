@@ -123,7 +123,7 @@ function countTakeawayCupsBetween_(locationId, startIso, endIso) {
       query: {
         filter: {
           date_time_filter: { created_at: { start_at: startIso, end_at: endIso } },
-          state_filter: { states: ['COMPLETED'] }
+          state_filter: { states: SQ_SALE_STATES }   // + paid open orders (me&u) — SalesDaily.js
         },
         sort: { sort_field: 'CREATED_AT', sort_order: 'ASC' }
       },
@@ -149,7 +149,7 @@ function countTakeawayCupsBetween_(locationId, startIso, endIso) {
     }
 
     var json = JSON.parse(resp.getContentText());
-    var orders = json.orders || [];
+    var orders = (json.orders || []).filter(sqIsSale_);
     orders.forEach(function (o) {
       (o.line_items || []).forEach(function (li) {
         if (!li.name) return;

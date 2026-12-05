@@ -282,12 +282,12 @@ function printAllModifiers() {
   var counts = {};
   var cursor = null; var safety = 0;
   do {
-    var body = { location_ids: [locationId], query: { filter: { date_time_filter: { created_at: { start_at: start.toISOString(), end_at: end.toISOString() } }, state_filter: { states: ['COMPLETED'] } } }, limit: 500 };
+    var body = { location_ids: [locationId], query: { filter: { date_time_filter: { created_at: { start_at: start.toISOString(), end_at: end.toISOString() } }, state_filter: { states: SQ_SALE_STATES } } }, limit: 500 };
     if (cursor) body.cursor = cursor;
     var resp = UrlFetchApp.fetch('https://connect.squareup.com/v2/orders/search', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token, 'Square-Version': '2024-06-04' }, payload: JSON.stringify(body), muteHttpExceptions: true });
     if (resp.getResponseCode() !== 200) break;
     var json = JSON.parse(resp.getContentText());
-    (json.orders || []).forEach(function (o) {
+    (json.orders || []).filter(sqIsSale_).forEach(function (o) {
       (o.line_items || []).forEach(function (li) {
         (li.modifiers || []).forEach(function (mod) {
           var n = (mod.name || '').trim();
@@ -613,7 +613,7 @@ function mrFetchSquareBuckets_(startIso, endIso) {
       query: {
         filter: {
           date_time_filter: { created_at: { start_at: startIso, end_at: endIso } },
-          state_filter: { states: ['COMPLETED'] }
+          state_filter: { states: SQ_SALE_STATES }   // + paid open orders (me&u) — SalesDaily.js
         },
         sort: { sort_field: 'CREATED_AT', sort_order: 'ASC' }
       },
@@ -635,7 +635,7 @@ function mrFetchSquareBuckets_(startIso, endIso) {
     }
 
     var json = JSON.parse(resp.getContentText());
-    (json.orders || []).forEach(function (o) {
+    (json.orders || []).filter(sqIsSale_).forEach(function (o) {
       (o.line_items || []).forEach(function (li) {
         if (!li.name) return;
         var itemName  = li.name.trim();

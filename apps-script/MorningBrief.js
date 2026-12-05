@@ -210,7 +210,7 @@ function mbReadBlock_(type) {
   return null;
 }
 
-// One Melbourne day of COMPLETED orders → { gross (incl GST, excl tips), orders, cash } in dollars.
+// One Melbourne day of sales orders (completed, or open and paid — sqIsSale_) → { gross (incl GST, excl tips), orders, cash } in dollars.
 function mbDayTotals_(startInclusive, endExclusive) {
   var token = PropertiesService.getScriptProperties().getProperty('SQUARE_ACCESS_TOKEN');
   var locationId = PropertiesService.getScriptProperties().getProperty(SD_PK_LOCATION) || sdCacheLocation_();
@@ -221,7 +221,7 @@ function mbDayTotals_(startInclusive, endExclusive) {
       location_ids: [locationId],
       query: { filter: {
         date_time_filter: { created_at: { start_at: startInclusive.toISOString(), end_at: endExclusive.toISOString() } },
-        state_filter: { states: ['COMPLETED'] } } },
+        state_filter: { states: SQ_SALE_STATES } } },   // + paid open orders (me&u) — SalesDaily.js
       limit: 500
     };
     if (cursor) body.cursor = cursor;
@@ -232,7 +232,7 @@ function mbDayTotals_(startInclusive, endExclusive) {
     });
     if (resp.getResponseCode() !== 200) { Logger.log('MB Orders.search failed: ' + resp.getContentText().slice(0, 300)); break; }
     var json = JSON.parse(resp.getContentText());
-    (json.orders || []).forEach(function (o) {
+    (json.orders || []).filter(sqIsSale_).forEach(function (o) {
       var total = (o.total_money && o.total_money.amount) || 0;
       var tip = (o.total_tip_money && o.total_tip_money.amount) || 0;
       out.gross += (total - tip) / 100;
