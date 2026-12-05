@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, FileUp, ScanLine, RefreshCw, AlertTriangle, CheckCircle2, Loader2, ExternalLink } from 'lucide-react';
 import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassSelectedStyle } from '@/app/lib/theme';
-import { Pill } from '@/app/components/ui';
 
 // INVOICES tab of the Suppliers widget — scan, snap, drop or upload an invoice; Apps Script reads it with
 // Claude, emails gday@ as "<Supplier> Invoice Number: <No.> Date: <dd/mm/yyyy>",
@@ -35,7 +34,6 @@ type LogItem = {
   status: string;
 };
 
-const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
 // Same highlight as the selected Prices / Invoices tab above
 const TILE_H = 62;   // TigerOS standard tile height (same as the tabs above)
 const SELECTED: React.CSSProperties = glassSelectedStyle;
@@ -62,7 +60,7 @@ async function prepareFile(file: File): Promise<File> {
   }
 }
 
-export default function InvoicesCard({ active = true, onNeedsCheck }: { active?: boolean; onNeedsCheck?: (n: number) => void }) {
+export default function InvoicesCard({ active = true }: { active?: boolean }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [log, setLog] = useState<LogItem[] | null>(null);
   const [logError, setLogError] = useState<string | null>(null);
@@ -196,8 +194,6 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
 
   const busy = jobs.some(j => ['shrinking', 'queued', 'scanning', 'reading'].includes(j.status));
   const scanning = jobs.some(j => j.name === 'Scanner glass' && ['queued', 'scanning', 'reading'].includes(j.status));
-  const needsCheck = (log || []).filter(i => i.status === 'sent' && i.flags.some(f => !f.startsWith('Possible missed')));
-  useEffect(() => { onNeedsCheck?.(needsCheck.length); }, [needsCheck.length, onNeedsCheck]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -235,22 +231,6 @@ export default function InvoicesCard({ active = true, onNeedsCheck }: { active?:
             </div>
           )}
         </div>
-
-        {/* Needs a look */}
-        {needsCheck.length > 0 && (
-          <div className="rounded-2xl p-4 flex flex-col gap-3" style={glassTileStyle}>
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={16} strokeWidth={2} aria-hidden style={{ color: 'var(--color-warning)' }} />
-              <span className="text-xs tracking-widest uppercase" style={LABEL}>Needs a look</span>
-              <Pill tone="danger">{needsCheck.length}</Pill>
-            </div>
-            {needsCheck.map(i => (
-              <div key={i.row} className="rounded-2xl p-3" style={glassTileStyle}>
-                <FixForm item={i} onDone={loadLog} />
-              </div>
-            ))}
-          </div>
-        )}
 
         {/* Log — tucked away like The Document's log */}
         {logError && <p className="text-sm text-center uppercase" style={{ color: 'var(--color-danger)' }}>Couldn&apos;t load the log: {logError}</p>}
@@ -290,7 +270,6 @@ function JobRow({ job }: { job: Job }) {
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium break-words uppercase">{text}</div>
         <div className="text-xs truncate uppercase" style={{ color: 'var(--color-ink-muted)' }}>{job.name}</div>
-        {job.flags?.map(f => <div key={f} className="text-xs uppercase" style={{ color: 'var(--color-warning)' }}>⚠ {f}</div>)}
       </div>
       {job.driveUrl && <a href={job.driveUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in Drive"><ExternalLink size={14} style={{ color: 'var(--color-ink-label)' }} /></a>}
     </div>
@@ -304,7 +283,6 @@ function LogRow({ item }: { item: LogItem }) {
     item.payment === 'account' ? 'on account' : item.payment === 'paid' ? 'paid' : '',
     item.source,
     item.status === 'corrected' ? 'fixed' : '',
-    item.flags.length ? `⚠ ${item.flags.length > 1 ? item.flags.length + ' checks' : item.flags[0]}` : '',
   ].filter(Boolean).join(' · ');
   const body = (
     <>
@@ -323,54 +301,4 @@ function LogRow({ item }: { item: LogItem }) {
   return item.driveUrl
     ? <a href={item.driveUrl} target="_blank" rel="noopener noreferrer" className={`${cls} cursor-pointer`} style={style}>{body}</a>
     : <div className={cls} style={style}>{body}</div>;
-}
-
-// The three fields that make up the email subject — edit and re-send. All caps, as stored.
-const FIELD_LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
-function FixForm({ item, onDone }: { item: LogItem; onDone: () => void }) {
-  const up = (v: string) => v.toUpperCase();
-  const [supplier, setSupplier] = useState(up(item.supplier));
-  const [invoiceNumber, setInvoiceNumber] = useState(up(item.invoiceNumber));
-  const [invoiceDate, setInvoiceDate] = useState(item.invoiceDate);
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const input = 'w-full mt-1 rounded-xl px-3 py-2 text-sm font-semibold uppercase bg-white/70 border border-white text-gray-800';
-
-  const save = async () => {
-    setSaving(true);
-    setErr(null);
-    try {
-      const r = await fetch('/api/invoice-inbox', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ row: item.row, supplier: up(supplier.trim()), invoiceNumber: up(invoiceNumber.trim()), invoiceDate: invoiceDate.trim() }),
-      });
-      const d = await r.json();
-      if (!d.ok) throw new Error(d.error || 'failed');
-      onDone();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label style={FIELD_LABEL}>Supplier
-        <input className={input} value={supplier} onChange={e => setSupplier(up(e.target.value))} />
-      </label>
-      <div className="grid grid-cols-2 gap-2">
-        <label style={FIELD_LABEL}>Invoice number
-          <input className={input} value={invoiceNumber} onChange={e => setInvoiceNumber(up(e.target.value))} />
-        </label>
-        <label style={FIELD_LABEL}>Date
-          <input className={input} value={invoiceDate} inputMode="numeric" placeholder="DD/MM/YYYY" onChange={e => setInvoiceDate(e.target.value)} />
-        </label>
-      </div>
-      {err && <p className="text-xs uppercase" style={{ color: 'var(--color-danger)' }}>{err}</p>}
-      <button type="button" disabled={saving} onClick={save} className="self-start" style={{ ...glassButtonStyle, ...SELECTED }}>
-        {saving ? 'SENDING…' : 'SAVE & RE-SEND'}
-      </button>
-    </div>
-  );
 }
