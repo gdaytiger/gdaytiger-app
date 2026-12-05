@@ -99,7 +99,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   const [view, setView] = useState<'month' | 'year'>('month');
   const [year, setYear] = useState(ty);
   const [month, setMonth] = useState(tm - 1);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(today || null); // opens on today's day panel
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   // Roster mode: the month grid shows each day's projected labour % (hover / tap a day for

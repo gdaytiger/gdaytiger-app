@@ -19,7 +19,7 @@ import TheDocumentCard from './components/TheDocumentCard';
 import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
-import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
+import type { RosterCheckData } from './components/RosterCheckCard'; // Roster Check now lives in the Calendar widget (roster mode)
 import CalendarCard, { eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
@@ -3479,7 +3479,6 @@ export default function Home() {
           <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || sweetsAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="socials" chip={48} glyph={26} />} title="Socials" badgeText={googlePending || undefined} alert={googlePending > 0} active={openWidgets.has('socials')} onClick={() => toggleWidget('socials')} />}
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
-          {!isPartner && <LauncherTile icon={<WidgetIcon name="labour" chip={48} glyph={26} />} title="Roster Check" badgeText={rosterCheck?.totals?.projectedPct != null ? `${Math.round(rosterCheck.totals.projectedPct)}%` : undefined} alert={rosterCheck?.totals?.verdict === 'above'} active={openWidgets.has('labour')} onClick={() => toggleWidget('labour')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="updates" chip={48} glyph={26} />} title="TigerOS Updates" badgeText={tigerOpenCount || undefined} active={openWidgets.has('updates')} onClick={() => toggleWidget('updates')} />}
           <LauncherTile icon={<WidgetIcon name="document" chip={48} glyph={26} />} title="The Document" badgeText={docBalance != null && Math.abs(docBalance) >= 1 ? `${docBalance > 0 ? '+' : '−'}$${Math.round(Math.abs(docBalance))}` : undefined} active={openWidgets.has('document')} onClick={() => toggleWidget('document')} />
@@ -3580,15 +3579,6 @@ export default function Home() {
             <WeeklyFlashCard data={weeklyFlash} extras={flashExtras} />
           </Card>
         </div>
-
-        {/* ROSTER CHECK — next 7 days rostered (Deputy) vs same week last year: projected labour %, people on at 10am / 1pm */}
-        {!isPartner && (
-          <div style={{ display: openWidgets.has('labour') ? 'block' : 'none' }}>
-            <Card bare icon={<WidgetIcon name="labour" chip={28} glyph={17} />} title="Roster Check" onCollapse={() => toggleWidget('labour')}>
-              <RosterCheckCard data={rosterCheck} />
-            </Card>
-          </div>
-        )}
 
         {/* CALENDAR — Google Calendar, next 14 days (apps-script/CalendarToTasks.js); each event is also a Daily To Do task */}
         {!isPartner && (
