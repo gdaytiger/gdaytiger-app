@@ -26,8 +26,9 @@
 var SD_SHEET_ID        = '1M5VwhnaOjL29rUh3LC4JmL_4oriqIviMvUs7vd-2NTI'; // Coffee Costings
 var SD_TAB_NAME        = 'Sales Daily';
 var SD_NOTION_PAGE_ID  = '3403c99c0e858113a941c2118b3cdef9';             // TIGEROS OS page
-var SD_ROLLING_DAYS    = 180;   // window surfaced in the block
-var SD_KEEP_DAYS       = 200;   // trim rows older than this
+var SD_ROLLING_DAYS    = 400;   // window surfaced in the block — over a year, so TigerOS always has
+                                // "same day last year" (Roster Check, Calendar busy weeks). Was 180.
+var SD_KEEP_DAYS       = 420;   // trim rows older than this
 var SD_WINDOW_DAYS     = 30;    // backfill chunk size
 var SD_TZ              = 'Australia/Melbourne';
 var SD_GST_DIVISOR     = 1.1;
@@ -89,6 +90,24 @@ function runSalesDailyBackfillStep() {
     props.setProperty(SD_PK_BF_END, sdDateKey_(start));
     Logger.log('SalesDaily backfill progress: down to %s, continuing...', sdDateKey_(start));
   }
+}
+
+// One-off after raising SD_ROLLING_DAYS: backfill from the oldest day already in the sheet back
+// to the new window (30 days per step, every 10 min — about an hour for 180 → 400 days). The days
+// already held aren't fetched again. The block grows as it goes; Notion is written at the end.
+function extendSalesDailyHistory() {
+  var sheet = sdGetSheet_();
+  var last = sheet.getLastRow();
+  var oldest = null;
+  if (last >= 2) sheet.getRange(2, 1, last - 1, 1).getValues().forEach(function (v) {
+    var k = sdCellDate_(v[0]); if (k && (!oldest || k < oldest)) oldest = k;
+  });
+  var props = PropertiesService.getScriptProperties();
+  props.deleteProperty(SD_PK_BF_DONE);
+  if (oldest) props.setProperty(SD_PK_BF_END, oldest); else props.deleteProperty(SD_PK_BF_END);
+  sdDeleteTrigger_('runSalesDailyBackfillStep');
+  ScriptApp.newTrigger('runSalesDailyBackfillStep').timeBased().everyMinutes(10).create();
+  Logger.log('SalesDaily: extending back from %s to %s days — backfill runs every 10 min, then stops itself.', oldest || 'today', SD_ROLLING_DAYS);
 }
 
 // Daily incremental — yesterday's totals + summary refresh.

@@ -34,9 +34,10 @@ export async function GET(req: NextRequest) {
   const to = searchParams.get('to') || '';
   if (!DAY.test(from) || !DAY.test(to) || to < from) return NextResponse.json({ error: 'from and to required (YYYY-MM-DD)' }, { status: 400 });
 
-  // Daily sales: seeded history, with the live block overriding where they overlap.
+  // Daily sales: Square's net sales (seeded history) first; the live block only fills days the
+  // history doesn't have (its (total − tips) ÷ 1.1 net reads ~5% lower — GST-free food).
   const daily = new Map<string, number>(Object.entries(SALES_NET_HISTORY));
-  for (const [d, v] of await readSalesDaily()) daily.set(d, v);
+  for (const [d, v] of await readSalesDaily()) if (!daily.has(d)) daily.set(d, v);
 
   // Weekly totals for complete weeks (6+ trading days — Christmas Day is closed).
   const weeks = new Map<string, { sum: number; n: number }>();

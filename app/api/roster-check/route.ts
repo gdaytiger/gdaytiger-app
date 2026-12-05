@@ -142,7 +142,9 @@ export async function GET(req: NextRequest) {
       if (onAt(s, e, AFTER_HOUR)) acc.atAfter += 1;
       ly.set(date, acc);
     }
-    const lySales = (d: string) => salesLive.get(d) ?? SALES_NET_HISTORY[d] ?? null;
+    // Square's own net sales (seeded history) win where both exist: the live block's net is
+    // (total − tips) ÷ 1.1, which reads ~5% lower because much café food is GST-free.
+    const lySales = (d: string) => SALES_NET_HISTORY[d] ?? salesLive.get(d) ?? null;
 
     // ---- Per day ----
     const out: DayOut[] = [];
