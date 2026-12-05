@@ -28,7 +28,8 @@ type CalEvent = {
   location?: string;
   calendar?: string;
   taskId?: string;     // GET only: the Daily To Do task this event created (if any)
-  holiday?: boolean;   // public holiday (ids "hol:…") — shown in the widget, never a To Do task
+  holiday?: boolean;   // public holiday / special day — shown in the widget, never its own To Do task
+  prep?: boolean;      // special day (Mother's Day, Father's Day, AFL Grand Final): "plan specials" task PREP_DAYS before
 };
 type Linked = { blockId: string; date: string; title: string; calendar?: string; done?: boolean };
 type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
@@ -37,6 +38,7 @@ const TASK_DAYS = 14;          // only events this close get a Daily To Do task
 const MAX_EVENTS = 900;
 const MAX_BYTES = 170_000;     // OS block holds ~190 KB (100 chunks × 1900 chars)
 const SUMMARY_MAX = 70;
+const PREP_DAYS = 14;          // "Plan specials for Mother's Day" lands this many days before the day
 const DONE_AFTER_MIN = 30;     // an event's task is ticked off this long after the event ends (keep in step with CalendarCard)
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -49,6 +51,8 @@ function clock(hhmm?: string): string {
   const [h, m] = hhmm.split(':').map(Number);
   return `${h % 12 || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'am' : 'pm'}`;
 }
+
+const prepTitle = (e: CalEvent) => `Plan specials for ${e.title}`;
 
 function summaryLine(e: CalEvent): string {
   const when = e.allDay || !e.start ? 'All day' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`;
@@ -69,7 +73,8 @@ function clean(raw: unknown): CalEvent | null {
     start: e.allDay ? undefined : hm(e.start), end: e.allDay ? undefined : hm(e.end),
     allDay: Boolean(e.allDay) || !hm(e.start),
     location: typeof e.location === 'string' ? e.location.trim().slice(0, 120) || undefined : undefined,
-    holiday: e.holiday === true || e.id.startsWith('hol:') || undefined,
+    holiday: e.holiday === true || e.id.startsWith('hol:') || e.id.startsWith('special:') || undefined,
+    prep: e.prep === true || undefined,
     calendar: typeof e.calendar === 'string' ? e.calendar.slice(0, 60) : undefined,
   };
 }
@@ -116,6 +121,11 @@ export async function POST(req: NextRequest) {
   const linked: Record<string, Linked> = { ...(state.tasks || {}) };
 
   const current = new Set(events.map(keyOf));
+  // Special days → a "plan specials" task two weeks out (key "prep:<event key>", dated PREP_DAYS before).
+  const minusDays = (d: string, n: number) => ymd(new Date(Date.parse(d + 'T00:00:00Z') - n * 86_400_000));
+  const prep = events.filter(e => e.prep).map(e => ({ e, key: `prep:${keyOf(e)}`, date: minusDays(e.date, PREP_DAYS) }));
+  for (const p of prep) current.add(p.key);
+  const prepToAdd = prep.filter(p => p.date >= today && p.date <= lastTaskDay && !linked[p.key]);
   const toAdd = events.filter(e => !e.holiday && e.date >= today && e.date <= lastTaskDay && !linked[keyOf(e)]);
   // Linked tasks whose event has moved day or been cancelled — only for days not yet passed
   // (past "once" tasks clear themselves; deleting them would just be noise).
@@ -124,7 +134,8 @@ export async function POST(req: NextRequest) {
   if (body.dryRun) {
     return NextResponse.json({
       dryRun: true, events: events.length,
-      wouldAdd: toAdd.map(e => ({ date: e.date, text: e.title, subtask: summaryLine(e) })),
+      wouldAdd: [...toAdd.map(e => ({ date: e.date, text: e.title, subtask: summaryLine(e) })),
+        ...prepToAdd.map(p => ({ date: p.date, text: prepTitle(p.e), subtask: `2 weeks until ${p.e.title}` }))],
       wouldRemove: toRemove.map(([, l]) => ({ date: l.date, text: l.title })),
     });
   }
@@ -175,6 +186,17 @@ export async function POST(req: NextRequest) {
     const r = await setChecked(date, keys.map(k => linked[k].blockId), true).catch(() => null);
     if (r?.success) for (const k of keys) linked[k].done = true;
     else errors.push(`couldn't tick off finished events on ${date}`);
+  }
+
+  for (const p of prepToAdd) {
+    const r = await fetch(`${origin}/api/add-task`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ date: p.date, text: prepTitle(p.e), recurrence: 'once', context: `Calendar: 2 weeks until ${p.e.title} (${p.e.date})` }),
+    }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r?.ok || !j.success || !j.blockId) { errors.push(`${prepTitle(p.e)}: ${j.error || r?.status || 'network'}`); continue; }
+    linked[p.key] = { blockId: j.blockId, date: p.date, title: prepTitle(p.e), calendar: p.e.calendar };
+    added.push({ date: p.date, text: prepTitle(p.e) });
   }
 
   // Forget links for days that have passed so the block stays small.

@@ -291,6 +291,11 @@ function ctExpandRule_(first, rule, endStr) {
 // doesn't turn holidays into To Do tasks, and they can't be deleted from TigerOS.
 var CT_HOLIDAY_CAL = 'en.australian#holiday@group.v.calendar.google.com';
 var CT_HOLIDAY_LABEL = 'Public holidays';
+// Café days: Mother's Day, Father's Day (observances we keep), AFL Grand Final day (the
+// Saturday after Victoria's "Friday before the AFL Grand Final" holiday) and G'Day Tiger's
+// birthday. prep: true → TigerOS adds a "plan specials" To Do task two weeks before.
+var CT_SPECIAL_LABEL = 'Special days';
+var CT_BIRTHDAY = { month: 12, day: 11, since: 2017, title: "G'Day Tiger's Birthday" };
 var CT_OTHER_STATES = /new south wales|\bnsw\b|queensland|\bqld\b|south australia|\bsa\b|western australia|\bwa\b|tasmania|\btas\b|northern territory|\bnt\b|australian capital territory|\bact\b/i;
 
 function ctHolidays_(start, end) {
@@ -303,6 +308,21 @@ function ctHolidays_(start, end) {
       var title = ev.getTitle() || '';
       var desc = ev.getDescription() || '';
       var text = title + ' ' + desc;
+      var s0 = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
+      var day0 = Utilities.formatDate(s0, CT_TZ, 'yyyy-MM-dd');
+      if (/grand final/i.test(title) && !/friday/i.test(title)) { skipped++; return; } // we add the day ourselves (below)
+      if (/mother'?s day|father'?s day/i.test(title)) {
+        out.events.push({ id: 'hol:' + ev.getId(), title: title, date: day0, start: '', end: '', allDay: true, location: '',
+          calendar: CT_SPECIAL_LABEL, holiday: true, prep: true });
+        return;
+      }
+      if (/friday/i.test(title) && /grand final/i.test(title) && !CT_OTHER_STATES.test(text.replace(/victoria|\bvic\b/ig, ''))) {
+        // The holiday is the Friday; the Grand Final itself is the next day.
+        var sat = new Date(s0.getTime() + 36 * 3600 * 1000);
+        var satDay = Utilities.formatDate(sat, CT_TZ, 'yyyy-MM-dd');
+        out.events.push({ id: 'hol:afl-gf:' + satDay, title: 'AFL Grand Final', date: satDay, start: '', end: '', allDay: true, location: '',
+          calendar: CT_SPECIAL_LABEL, holiday: true, prep: true });
+      }
       if (/observance/i.test(desc)) { skipped++; return; }
       if (CT_OTHER_STATES.test(text) && !/victoria|\bvic\b/i.test(text)) { skipped++; return; }
       var s = ev.isAllDayEvent() ? ev.getAllDayStartDate() : ev.getStartTime();
@@ -315,11 +335,22 @@ function ctHolidays_(start, end) {
         holiday: true,
       });
     });
-    out.feeds.push(CT_HOLIDAY_LABEL + ': ' + out.events.length + ' holidays (' + skipped + ' observances / other states left out)');
+    out.feeds.push(CT_HOLIDAY_LABEL + ': ' + out.events.length + ' holidays + special days (' + skipped + ' observances / other states left out)');
+    out.events.forEach(function (e) { Logger.log('CT holiday: ' + e.date + '  ' + e.title + '  [' + e.calendar + ']'); });
   } catch (err) {
     Logger.log('CT: public holidays failed: ' + err);
+    out.failed.push(CT_SPECIAL_LABEL);
     out.failed.push(CT_HOLIDAY_LABEL); // keep last-known holidays rather than dropping them
     out.feeds.push(CT_HOLIDAY_LABEL + ': FAILED — ' + err);
+  }
+  // G'Day Tiger's birthday, every year in the window (not from Google — it's ours).
+  var startStr = Utilities.formatDate(start, CT_TZ, 'yyyy-MM-dd'), endStr = Utilities.formatDate(end, CT_TZ, 'yyyy-MM-dd');
+  for (var y = start.getFullYear(); y <= end.getFullYear(); y++) {
+    var d = y + '-' + ('0' + CT_BIRTHDAY.month).slice(-2) + '-' + ('0' + CT_BIRTHDAY.day).slice(-2);
+    if (d < startStr || d > endStr) continue;
+    var n = y - CT_BIRTHDAY.since;
+    out.events.push({ id: 'special:gdt-birthday:' + y, title: CT_BIRTHDAY.title + ' (' + n + (n === 1 ? ' year)' : ' years)'), date: d,
+      start: '', end: '', allDay: true, location: '', calendar: CT_SPECIAL_LABEL, holiday: true });
   }
   return out;
 }
