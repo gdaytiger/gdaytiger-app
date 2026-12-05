@@ -341,17 +341,17 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
             return (
               <div key={i} className="relative" onMouseEnter={() => setPeek(date)} onMouseLeave={() => setPeek(p => (p === date ? null : p))}>
                 <button onClick={() => setPeek(p => (p === date ? null : date))} aria-label={`${longDate(date)} roster`}
-                  className="w-full rounded-xl flex flex-col items-center @lg:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
+                  className="w-full rounded-xl flex flex-col items-center @sm:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
                   style={{ ...PANEL, minHeight: '56px', opacity: past && peek !== date ? 0.6 : 1, ...(peek === date ? glassSelectedStyle : {}) }}>
                   {/* Same layout as the normal month view: date top-left, one label line below. */}
-                  <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center @lg:self-start @lg:ml-1"
+                  <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center @sm:self-start @sm:ml-1"
                     style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
                   {r && !r.rosterPending ? (
-                    <span className="text-[9px] @lg:text-[10px] leading-tight tabular-nums @lg:px-1 flex flex-col @lg:flex-row @lg:gap-1.5 items-center @lg:items-baseline">
+                    <span className="text-[9px] @sm:text-[10px] leading-tight tabular-nums @sm:px-1 flex flex-col @sm:flex-row @sm:gap-1.5 items-center @sm:items-baseline">
                       <span className="font-bold" style={{ color: pctColor(r.verdict) }}>{r.projectedPct != null ? `${Math.round(r.projectedPct)}%` : '—'}</span>
                       <span style={{ color: 'var(--color-ink-muted)' }}>{r.rostered.hours}H</span>
                     </span>
-                  ) : r ? <span className="text-[9px] @lg:px-1 leading-tight" style={{ color: 'var(--color-ink-muted)' }}>—</span> : null}
+                  ) : r ? <span className="text-[9px] @sm:px-1 leading-tight" style={{ color: 'var(--color-ink-muted)' }}>—</span> : null}
                 </button>
                 {peek === date && r && <RosterPeek day={r} align={col === 0 ? 'left' : col === 6 ? 'right' : 'center'} />}
               </div>
@@ -364,15 +364,15 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
               onDragOver={ev => { if (!dragging) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; if (dropOn !== date) setDropOn(date); }}
               onDragLeave={() => setDropOn(d => (d === date ? null : d))}
               onDrop={ev => { ev.preventDefault(); const e = dragging; setDragging(null); setDropOn(null); if (e && e.date !== date) onMove(e, date); }} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
-              className="rounded-xl flex flex-col items-center @lg:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left cursor-pointer"
+              className="rounded-xl flex flex-col items-center @sm:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left cursor-pointer"
               style={{ ...PANEL, ...(busy.has(date) ? { background: BUSY_BG } : {}), minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel || dropOn === date ? glassSelectedStyle : {}) }}>
-              <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center @lg:self-start @lg:ml-1"
+              <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center @sm:self-start @sm:ml-1"
                 style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
               {/* Phone: dots. Wider screens: the first two titles, then "+n". */}
-              <span className="flex gap-0.5 @lg:hidden">
+              <span className="flex gap-0.5 @sm:hidden">
                 {evs.slice(0, 3).map((e, j) => <span key={j} style={{ width: '5px', height: '5px', borderRadius: '50%', background: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />)}
               </span>
-              <span className="hidden @lg:flex flex-col gap-0.5 w-full">
+              <span className="hidden @sm:flex flex-col gap-0.5 w-full">
                 {evs.slice(0, 2).map((e, j) => (
                   <span key={j} className="block text-[9px] leading-tight truncate rounded px-1 uppercase"
                     draggable={movable(e)} title={movable(e) ? 'Drag to another day to move it' : undefined}
