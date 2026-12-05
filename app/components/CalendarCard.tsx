@@ -52,6 +52,22 @@ export function eventWhen(e: CalendarEvent): string {
   return [e.allDay ? 'ALL DAY' : `${clock(e.start)}${e.end ? '–' + clock(e.end) : ''}`, e.location?.split(',')[0].trim()]
     .filter(Boolean).join(' · ').toUpperCase();
 }
+// Melbourne "YYYY-MM-DD HH:mm" for a moment in time.
+function melbStamp(ms: number): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+export const EVENT_DONE_AFTER_MIN = 30;
+// An event is crossed off half an hour after it ends (all-day: once its day is over).
+export function eventOver(e: CalendarEvent, nowMs: number): boolean {
+  const s = (t?: string) => (t ? t.padStart(5, '0') : '');
+  const end = e.allDay || !e.end || s(e.end) <= s(e.start) ? '24:00' : s(e.end);
+  return melbStamp(nowMs - EVENT_DONE_AFTER_MIN * 60_000) >= `${e.date} ${end}`;
+}
+// All-day first, then by start time.
+export const eventOrder = (a: CalendarEvent, b: CalendarEvent) =>
+  a.allDay === b.allDay ? (a.start || '').padStart(5, '0').localeCompare((b.start || '').padStart(5, '0')) : a.allDay ? -1 : 1;
 function synced(iso: string | null) {
   if (!iso) return 'Not synced yet';
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -221,6 +237,8 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
   const [tasks, setTasks] = useState<DayTask[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [addingEvent, setAddingEvent] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(t); }, []);
   const [text, setText] = useState('');
   const past = date < today;
 
@@ -250,10 +268,12 @@ function DayPanel({ date, today, events, checked, renderTask, onToggleTask, onDe
     if (t.isHeader) { const c = t.text.toUpperCase(); inShop = c.includes('SHOPPING'); if (!inShop) cat = c; continue; }
     if (!inShop) rows.push({ id: t.id, text: t.text, checked: ticked.has(t.id) || Boolean(t.checked), category: cat });
   }
-  rows.sort((a, b) => Number(a.checked) - Number(b.checked));
-  // An event whose To Do task is listed shows once — as that task, with the calendar icon.
+  // An event whose To Do task is listed shows once — as that task, with the calendar icon,
+  // at the top in time order. It can't be ticked: it crosses itself off after it's over.
   const eventByTask = new Map(events.filter(e => e.taskId).map(e => [e.taskId!, e]));
-  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.category = eventWhen(e); } }
+  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.category = eventWhen(e); r.checked = r.checked || eventOver(e, nowMs); } }
+  const rank = (r: DayTaskRow) => (r.checked ? 2 : r.isEvent ? 0 : 1);
+  rows.sort((a, b) => rank(a) - rank(b) || (a.isEvent && b.isEvent ? eventOrder(eventByTask.get(a.id)!, eventByTask.get(b.id)!) : 0));
   const listed = new Set(rows.map(r => r.id));
   const eventTiles = events.filter(e => !(e.taskId && listed.has(e.taskId)));
   const actions = {

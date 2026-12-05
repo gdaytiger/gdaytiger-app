@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
 import { readOsBlock, writeOsBlock } from '@/app/lib/osBlocks';
 import { melbNowDate } from '@/app/lib/melbTime';
+import { setChecked } from '@/app/lib/checkedState';
 
 // Google Calendar → Calendar widget + Daily To Do.
 //
@@ -28,13 +29,14 @@ type CalEvent = {
   calendar?: string;
   taskId?: string;     // GET only: the Daily To Do task this event created (if any)
 };
-type Linked = { blockId: string; date: string; title: string; calendar?: string };
+type Linked = { blockId: string; date: string; title: string; calendar?: string; done?: boolean };
 type FeedState = { events: CalEvent[]; lastSync?: string; tasks?: Record<string, Linked> };
 
 const TASK_DAYS = 14;          // only events this close get a Daily To Do task
 const MAX_EVENTS = 900;
 const MAX_BYTES = 170_000;     // OS block holds ~190 KB (100 chunks × 1900 chars)
 const SUMMARY_MAX = 70;
+const DONE_AFTER_MIN = 30;     // an event's task is ticked off this long after the event ends (keep in step with CalendarCard)
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -153,6 +155,24 @@ export async function POST(req: NextRequest) {
     const s = await fetch(`${origin}/api/add-project-action`, { method: 'POST', headers,
       body: JSON.stringify({ projectId: j.blockId, text: summaryLine(e) }) }).catch(() => null);
     if (!s?.ok) errors.push(`${e.title}: time subtask not added (${s?.status ?? 'network'})`);
+  }
+
+  // Events that are over (30 min after they end; all-day once the day has passed) get their
+  // task ticked off — they're not tickable by hand. Recorded so it's only written once.
+  const nowStamp = (() => { const d = new Date(now.getTime() - DONE_AFTER_MIN * 60_000); return `${ymd(d)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; })();
+  const byKey = new Map(events.map(e => [keyOf(e), e]));
+  const finished: Record<string, string[]> = {};
+  for (const [k, l] of Object.entries(linked)) {
+    const e = byKey.get(k);
+    if (l.done || !e) continue;
+    const s = (t?: string) => (t ? t.padStart(5, '0') : '');
+    const end = e.allDay || !e.end || s(e.end) <= s(e.start) ? '24:00' : s(e.end);
+    if (nowStamp >= `${e.date} ${end}`) (finished[l.date] ||= []).push(k);
+  }
+  for (const [date, keys] of Object.entries(finished)) {
+    const r = await setChecked(date, keys.map(k => linked[k].blockId), true).catch(() => null);
+    if (r?.success) for (const k of keys) linked[k].done = true;
+    else errors.push(`couldn't tick off finished events on ${date}`);
   }
 
   // Forget links for days that have passed so the block stays small.

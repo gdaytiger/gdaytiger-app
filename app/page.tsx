@@ -20,7 +20,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import RosterCheckCard, { type RosterCheckData } from './components/RosterCheckCard';
-import CalendarCard, { eventWhen, type CalendarData } from './components/CalendarCard';
+import CalendarCard, { eventWhen, eventOver, eventOrder, type CalendarData, type CalendarEvent } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -448,7 +448,7 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
 function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent }: {
   id: string; text: string; checked: boolean;
   // A Google Calendar event's task: shows the calendar icon instead of the checkbox
-  // (same as the Calendar widget). Tapping the icon still ticks it off.
+  // (same as the Calendar widget). Not tickable — it crosses itself off once the event is over.
   isEvent?: boolean;
   onChange: (id: string, checked: boolean) => void;
   onDelete?: (id: string) => void;
@@ -747,9 +747,9 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         }}
         onClick={() => { if (!didSwipeRef.current) { onRowClick?.(); } didSwipeRef.current = false; }}
       >
-        {isEvent && !checked ? (
-          <div onClick={e => { e.stopPropagation(); onChange(id, true); }} role="checkbox" aria-checked={false} aria-label="Calendar event — tick off"
-            className="shrink-0 w-4 h-4 flex items-center justify-center cursor-pointer" style={{ marginTop: '2px', color: 'var(--color-ink-label)' }}>
+        {isEvent ? (
+          <div aria-label={checked ? 'Calendar event — over' : 'Calendar event'} title="Crosses itself off half an hour after it ends"
+            className="shrink-0 w-4 h-4 flex items-center justify-center" style={{ marginTop: '2px', color: 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
             <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
           </div>
         ) : (
@@ -2539,8 +2539,13 @@ export default function Home() {
   const todayStr = data?.todayStr ?? '';
   const calendarToday = calendar?.events?.filter(e => e.date === todayStr).length ?? 0;
   // Daily To Do tasks that came from a calendar event → shown with the calendar icon.
-  // taskId → "9AM–10AM · PLACE", shown as the label line instead of the heading (like the Calendar widget).
-  const calendarTaskLabels = useMemo(() => new Map((calendar?.events || []).filter(e => e.taskId).map(e => [e.taskId!, eventWhen(e)])), [calendar]);
+  // taskId → its calendar event. Those tasks show the calendar icon, "9AM–10AM · PLACE" as the
+  // label line, sit at the top of the Daily To Do in time order, and can't be ticked — they
+  // cross themselves off half an hour after the event ends (nowMs ticks every minute; the
+  // calendar sync also records them as done server-side).
+  const calendarTaskEvents = useMemo(() => new Map<string, CalendarEvent>((calendar?.events || []).filter(e => e.taskId).map(e => [e.taskId!, e])), [calendar]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNowMs(Date.now()), 60_000); return () => clearInterval(t); }, []);
 
   const fetchTaskContext = async () => {
     try {
@@ -3243,7 +3248,7 @@ export default function Home() {
               // chip, but drop the category grouping/priority sort — order is whatever
               // the user has dragged it to. Shopping List is pulled into its own tile.
               const SHOPPING_CAT = '🛒 SHOPPING LIST';
-              const normal: { id: string; task: typeof displayedTasks[0]; category: string }[] = [];
+              let normal: { id: string; task: typeof displayedTasks[0]; category: string }[] = [];
               const shoppingItems: typeof displayedTasks = [];
               let cat = '';
               let inShopping = false;
@@ -3262,11 +3267,18 @@ export default function Home() {
               // the list and aren't draggable; checked tasks sink below them.
               // Unticked "not completed yesterday" tasks sit red at the very top (not
               // draggable); once ticked they fall into checkedItems like any task.
+              // Calendar events: pulled out to the top, in time order; once over they're done
+              // and sink with the ticked tasks.
+              const evOf = (n: { id: string }) => calendarTaskEvents.get(n.id);
+              const isDoneEvent = (n: { id: string; task: { checked: boolean } }) => { const e = evOf(n); return !!e && (n.task.checked || eventOver(e, nowMs)); };
+              const eventItems = normal.filter(n => evOf(n) && !isDoneEvent(n)).sort((a, b) => eventOrder(evOf(a)!, evOf(b)!));
+              const doneEventItems = normal.filter(isDoneEvent).map(n => ({ ...n, task: { ...n.task, checked: true } }));
+              normal = normal.filter(n => !evOf(n));
               const missedItems = normal.filter(n => !n.task.checked && n.task.isMissed && !n.task.isSticky);
               const orderedUnchecked = applyTaskOrder(normal.filter(n => !n.task.checked && !n.task.isSticky && !n.task.isMissed), orderDate);
               // Pinned tasks reorder among themselves in their own group (global order).
               const stickyItems = applyTaskOrder(normal.filter(n => !n.task.checked && n.task.isSticky), PINNED_KEY);
-              const checkedItems = normal.filter(n => n.task.checked);
+              const checkedItems = [...doneEventItems, ...normal.filter(n => n.task.checked)];
               sortableIdsRef.current = orderedUnchecked.map(n => n.id);
               pinnedIdsRef.current = stickyItems.map(n => n.id);
               // Metadata for move-to-day drops onto Week Ahead rows.
@@ -3279,7 +3291,7 @@ export default function Home() {
                 rawText: task.text,
                 onRename: (rid: string, rtext: string) => handleRenameTask(rid, rtext, isViewingOtherDay ? 'week' : 'daily', isViewingOtherDay ? selectedDate! : undefined),
                 checked: task.checked,
-                label: (task.isMissed && !task.checked ? `${category || 'ADMIN'} • Not completed yesterday` : calendarTaskLabels.get(task.id) || category) || undefined,
+                label: (task.isMissed && !task.checked ? `${category || 'ADMIN'} • Not completed yesterday` : (calendarTaskEvents.has(task.id) ? eventWhen(calendarTaskEvents.get(task.id)!) : category)) || undefined,
                 missed: task.isMissed && !task.checked,
                 context: taskContext[task.id],
                 onContextSave: handleContextSave,
@@ -3298,7 +3310,7 @@ export default function Home() {
                 // Pinned tasks are highlighted (peach, same recipe as the Week Ahead
                 // today/selected row) so they stand out from the rest of the list.
                 highlight: task.isSticky,
-                isEvent: calendarTaskLabels.has(task.id),
+                isEvent: calendarTaskEvents.has(task.id),
                 // Pinned tasks with a linked Projects DB page ("ongoing projects") show
                 // a done/total badge; the checklist itself renders as sibling tiles
                 // below the row (see stickyItems render), not nested inside it.
@@ -3308,6 +3320,9 @@ export default function Home() {
               const tileStyle = { minHeight: '62px', ...glassTileStyle };
               return (
                 <>
+                  {eventItems.map(({ task, category }) => (
+                    <CheckItem key={task.id} {...itemProps(task, category)} />
+                  ))}
                   {missedItems.map(({ task, category }) => (
                     <CheckItem key={task.id} {...itemProps(task, category)} />
                   ))}
