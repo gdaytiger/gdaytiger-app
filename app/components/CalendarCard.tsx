@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CalendarClock, X, Search, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarClock, X, Search, Sparkles, Users, TriangleAlert } from 'lucide-react';
+import { money, pctColor, type RosterCheckData, type RosterCheckDay } from './RosterCheckCard';
 import { glassButtonStyle, glassButtonPrimaryStyle, glassSelectedStyle, glassTileStyle } from '@/app/lib/theme';
 
 // Body of the dashboard "Calendar" widget — a normal calendar app:
@@ -81,8 +82,9 @@ export function eventOver(e: CalendarEvent, nowMs: number): boolean {
 export const eventOrder = (a: CalendarEvent, b: CalendarEvent) =>
   a.allDay === b.allDay ? (a.start || '').padStart(5, '0').localeCompare((b.start || '').padStart(5, '0')) : a.allDay ? -1 : 1;
 
-export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent }: {
+export default function CalendarCard({ data, today, checked, renderTask, onToggleTask, onDeleteTask, onTasksChanged, onEventsChanged, onDeleteEvent, rosterCheck }: {
   data: CalendarData;
+  rosterCheck: RosterCheckData;               // the Roster Check widget's data (next 7 days) for roster mode's summary tiles
   today: string;
   checked: Record<string, string[]>;          // date → ticked task ids (same server state the To Do uses)
   renderTask: RenderTask;                      // the dashboard's CheckItem, so rows match the Daily To Do
@@ -99,6 +101,30 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   const [selected, setSelected] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
+  // Roster mode: the month grid shows each day's projected labour % (hover / tap a day for
+  // its detail) and the day panel is replaced by the Roster Check summary tiles.
+  const [rosterMode, setRosterMode] = useState(false);
+  const [rosterMonths, setRosterMonths] = useState<Record<string, Record<string, RosterCheckDay> | 'error'>>({});
+  const monthKey = `${year}-${pad(month + 1)}`;
+  const rosterAsked = useRef(new Set<string>()); // months already fetched (or in flight)
+  useEffect(() => {
+    if (!rosterMode || view !== 'month' || rosterAsked.current.has(monthKey)) return;
+    rosterAsked.current.add(monthKey);
+    const key = monthKey;
+    const n = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    // /api/roster-check takes up to 28 days, so a long month is two calls.
+    const calls = [fetch(`/api/roster-check?start=${ymd(year, month, 1)}&days=${Math.min(28, n)}`)];
+    if (n > 28) calls.push(fetch(`/api/roster-check?start=${ymd(year, month, 29)}&days=${n - 28}`));
+    Promise.all(calls.map(c => c.then(r => r.json())))
+      .then(parts => {
+        if (parts.some(p => !p || p.error)) throw new Error('deputy');
+        const byDate: Record<string, RosterCheckDay> = {};
+        for (const p of parts as NonNullable<RosterCheckData>[]) for (const d of p.days || []) byDate[d.date] = d;
+        setRosterMonths(m => ({ ...m, [key]: byDate }));
+      })
+      .catch(() => { rosterAsked.current.delete(key); setRosterMonths(m => ({ ...m, [key]: 'error' })); });
+  }, [rosterMode, view, monthKey, year, month]);
+  const rosterMonth = rosterMonths[monthKey];
 
   const byDay = useMemo(() => {
     const m = new Map<string, CalendarEvent[]>();
@@ -154,6 +180,8 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           style={{ ...glassButtonStyle, ...(searching ? glassSelectedStyle : {}), display: 'flex', alignItems: 'center' }}><Search size={14} strokeWidth={2.25} aria-hidden /></button>
         <button onClick={goToday} style={glassButtonStyle}>TODAY</button>
         <button onClick={() => setView(v => (v === 'month' ? 'year' : 'month'))} style={glassButtonStyle}>{view === 'month' ? 'YEAR' : 'MONTH'}</button>
+        <button onClick={() => { setRosterMode(r => !r); setView('month'); }} aria-label="Roster check" aria-pressed={rosterMode} title="Roster check"
+          style={{ ...glassButtonStyle, ...(rosterMode ? glassSelectedStyle : {}), display: 'flex', alignItems: 'center' }}><Users size={14} strokeWidth={2.25} aria-hidden /></button>
       </div>
     </div>
   );
@@ -183,7 +211,8 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           </div>
         )}
         {view === 'month' ? (
-          <MonthGrid year={year} month={month} today={today} selected={selected} byDay={byDay} colours={colours}
+          <MonthGrid year={year} month={month} today={today} selected={rosterMode ? null : selected} byDay={byDay} colours={colours}
+            roster={rosterMode ? (rosterMonth && typeof rosterMonth === 'object' ? rosterMonth : {}) : null}
             onPick={d => setSelected(s => (s === d ? null : d))} />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -211,7 +240,15 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
         )}
       </div>
 
-      {colours.size > 1 && (
+      {rosterMode && view === 'month' && rosterMonth === undefined && (
+        <div className="text-[10px] uppercase -mt-2" style={{ color: 'var(--color-ink-muted)' }}>LOADING THE ROSTER FROM DEPUTY…</div>
+      )}
+      {rosterMode && rosterMonth === 'error' && (
+        <div className="text-[10px] uppercase -mt-2" style={{ color: 'var(--color-ink-muted)' }}>COULDN’T REACH DEPUTY — TRY AGAIN SHORTLY</div>
+      )}
+      {rosterMode && <RosterTiles data={rosterCheck} />}
+
+      {!rosterMode && colours.size > 1 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 -mt-2">
           {[...colours].map(([name, c]) => (
             <span key={name} className="flex items-center gap-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-label)' }}>
@@ -221,7 +258,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
         </div>
       )}
 
-      {view === 'month' && selected && (
+      {!rosterMode && view === 'month' && selected && (
         <DayPanel key={selected} date={selected} today={today} events={byDay.get(selected) || []} checked={checked[selected] || []} colours={colours}
           renderTask={renderTask} onToggleTask={onToggleTask} onDeleteTask={onDeleteTask} onTasksChanged={onTasksChanged}
           onEventsChanged={onEventsChanged} onDeleteEvent={onDeleteEvent} />
@@ -230,10 +267,13 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   );
 }
 
-function MonthGrid({ year, month, today, selected, byDay, colours, onPick }: {
+function MonthGrid({ year, month, today, selected, byDay, colours, roster, onPick }: {
   year: number; month: number; today: string; selected: string | null;
-  byDay: Map<string, CalendarEvent[]>; colours: Map<string, string>; onPick: (date: string) => void;
+  byDay: Map<string, CalendarEvent[]>; colours: Map<string, string>;
+  roster: Record<string, RosterCheckDay> | null;   // roster mode: that month's days from /api/roster-check
+  onPick: (date: string) => void;
 }) {
+  const [peek, setPeek] = useState<string | null>(null); // roster mode: day whose detail is showing (hover / tap)
   return (
     <div>
       <div className="grid grid-cols-7 text-center text-[10px] mb-1" style={{ color: 'var(--color-ink-muted)', fontFamily: 'var(--font-display)' }}>
@@ -247,6 +287,28 @@ function MonthGrid({ year, month, today, selected, byDay, colours, onPick }: {
           const isToday = date === today;
           const isSel = date === selected;
           const past = date < today;
+          if (roster) {
+            const r = roster[date];
+            const col = i % 7;
+            return (
+              <div key={i} className="relative" onMouseEnter={() => setPeek(date)} onMouseLeave={() => setPeek(p => (p === date ? null : p))}>
+                <button onClick={() => setPeek(p => (p === date ? null : date))} aria-label={`${longDate(date)} roster`}
+                  className="w-full rounded-xl flex flex-col items-center gap-0.5 px-0.5 py-1 overflow-hidden"
+                  style={{ ...PANEL, minHeight: '56px', opacity: past && peek !== date ? 0.6 : 1, ...(peek === date ? glassSelectedStyle : {}) }}>
+                  <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center"
+                    style={{ width: '22px', height: '22px', color: 'var(--color-ink-label)', background: isToday ? 'var(--color-brand-peach)' : undefined }}>{d}</span>
+                  {r && !r.rosterPending && (
+                    <span className="text-[11px] font-bold tabular-nums leading-none" style={{ color: pctColor(r.verdict) }}>
+                      {r.projectedPct != null ? `${Math.round(r.projectedPct)}%` : '—'}
+                    </span>
+                  )}
+                  {r && !r.rosterPending && <span className="text-[9px] tabular-nums leading-none" style={{ color: 'var(--color-ink-muted)' }}>{r.rostered.hours}H</span>}
+                  {r?.rosterPending && <span className="text-[9px] leading-none" style={{ color: 'var(--color-ink-muted)' }}>—</span>}
+                </button>
+                {peek === date && r && <RosterPeek day={r} align={col === 0 ? 'left' : col === 6 ? 'right' : 'center'} />}
+              </div>
+            );
+          }
           return (
             <button key={i} onClick={() => onPick(date)} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
               className="rounded-xl flex flex-col items-center md:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left"
@@ -491,6 +553,89 @@ function EventForm({ date: dayOpen, onCancel, onAdded }: {
           {saving ? 'ADDING…' : 'ADD TO CALENDAR'}
         </button>
       </div>
+    </div>
+  );
+}
+
+// Roster mode: a day's detail (the Roster Check "by day" row), shown over the grid.
+function RosterPeek({ day: d, align }: { day: RosterCheckDay; align: 'left' | 'center' | 'right' }) {
+  const pos: React.CSSProperties = align === 'left' ? { left: 0 } : align === 'right' ? { right: 0 } : { left: '50%', transform: 'translateX(-50%)' };
+  const delta = Math.round((d.rostered.hours - d.lastYear.hours) * 10) / 10;
+  const row = (label: string, now: React.ReactNode, then: React.ReactNode) => (
+    <div className="flex justify-between gap-3"><span style={{ color: 'var(--color-ink-muted)' }}>{label}</span>
+      <span className="tabular-nums" style={{ color: 'var(--color-ink-label)' }}>{now} <span style={{ color: 'var(--color-ink-muted)' }}>/ {then}</span></span></div>
+  );
+  return (
+    <div className="absolute z-20 mt-1 rounded-xl px-3 py-2 text-[11px] uppercase flex flex-col gap-1 pointer-events-none"
+      style={{ ...glassTileStyle, background: 'rgba(255,255,255,0.97)', width: '190px', top: '100%', ...pos }}>
+      <div className="font-bold tracking-wide" style={LABEL}>{longDate(d.date).toUpperCase()}</div>
+      {d.rosterPending ? (
+        <div style={{ color: 'var(--color-ink-muted)' }}>NOT ROSTERED YET · LY {d.lastYear.hours} HRS</div>
+      ) : (<>
+        {row('HOURS', <>{d.rostered.hours}{Math.abs(delta) >= 0.5 && <span style={{ color: delta > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}> {delta > 0 ? '+' : '−'}{Math.abs(delta)}</span>}</>, d.lastYear.hours)}
+        {row('ON AT 10AM', d.rostered.atPeak, d.lastYear.atPeak)}
+        {row('ON AT 1PM', d.rostered.atAfter, d.lastYear.atAfter)}
+        <div className="flex justify-between gap-3"><span style={{ color: 'var(--color-ink-muted)' }}>PROJECTED</span>
+          <span className="font-bold tabular-nums" style={{ color: pctColor(d.verdict) }}>{d.projectedPct != null ? `${Math.round(d.projectedPct)}%` : '—'}</span></div>
+        {(d.rostered.open > 0 || d.rostered.unpublished > 0) && (
+          <div style={{ color: 'var(--color-warning)' }}>{[d.rostered.open && `${d.rostered.open} OPEN`, d.rostered.unpublished && `${d.rostered.unpublished} UNPUBLISHED`].filter(Boolean).join(' · ')}</div>
+        )}
+      </>)}
+      <div className="pt-1 mt-0.5 tabular-nums" style={{ borderTop: '1px solid rgba(0,0,0,0.06)', color: 'var(--color-ink-muted)' }}>
+        LY {d.lastYear.date.slice(8)}/{d.lastYear.date.slice(5, 7)}: {money(d.lastYear.sales)} SALES{d.lastYear.pct != null ? ` · ${Math.round(d.lastYear.pct)}%` : ''}
+      </div>
+    </div>
+  );
+}
+
+// Roster mode: the Roster Check widget's summary (next 7 days) as two tiles under the calendar.
+function RosterTiles({ data }: { data: RosterCheckData }) {
+  if (!data) return <div className="rounded-2xl flex items-center px-3 text-sm text-gray-400 uppercase" style={TILE}>LOADING…</div>;
+  if (data.error) return <div className="rounded-2xl flex items-center px-3 text-sm text-gray-400 uppercase" style={TILE}>COULDN’T REACH DEPUTY</div>;
+  const t = data.totals;
+  const [lo, hi] = data.zone;
+  const first = data.days[0], last = data.days[data.days.length - 1];
+  const range = first && last ? `${first.weekday} ${Number(first.date.slice(8))} – ${last.weekday} ${Number(last.date.slice(8))}`.toUpperCase() : '';
+  const tile: React.CSSProperties = { ...glassTileStyle, minHeight: '62px' };
+  const label = (s: string) => <div className="text-[10px] font-bold uppercase tracking-widest" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-muted)' }}>{s}</div>;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="text-xs font-bold tracking-widest uppercase mb-1" style={LABEL}>ROSTER CHECK · NEXT 7 DAYS <span className="ml-1 text-gray-400 font-normal">{range}</span></div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-2xl px-3 py-2.5" style={tile}>
+          {label('PROJECTED LABOUR')}
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="font-bold tabular-nums leading-none" style={{ fontSize: '28px', color: pctColor(t.verdict) }}>
+              {t.projectedPct != null ? Math.round(t.projectedPct) : '—'}<span style={{ fontSize: '15px' }}>%</span>
+            </span>
+          </div>
+          <div className="text-[11px] mt-1 uppercase tabular-nums" style={{ color: 'var(--color-ink-label)' }}>
+            LAST YEAR {t.lyPct != null ? `${Math.round(t.lyPct)}%` : '—'}
+          </div>
+          <div className="text-[10px] mt-0.5 uppercase" style={{ color: pctColor(t.verdict) }}>
+            ZONE {lo}–{hi}%{t.verdict === 'above' && t.projectedPct != null ? ` · ${Math.round(t.projectedPct - hi)} PTS OVER` : ''}
+          </div>
+        </div>
+        <div className="rounded-2xl px-3 py-2.5" style={tile}>
+          {label('HOURS ROSTERED')}
+          <div className="flex items-baseline gap-2 mt-1">
+            <span className="font-bold tabular-nums leading-none" style={{ fontSize: '28px', color: 'var(--color-ink-label)' }}>{Math.round(t.hours)}</span>
+            <span className="text-[11px] font-semibold tabular-nums" style={{ color: t.hoursVsLy > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
+              {t.hoursVsLy >= 0 ? '+' : '−'}{Math.abs(Math.round(t.hoursVsLy))} VS LY
+            </span>
+          </div>
+          <div className="text-[11px] mt-1 uppercase tabular-nums" style={{ color: 'var(--color-ink-label)' }}>LY SALES {money(t.lySales)}</div>
+          <div className="text-[10px] mt-0.5 uppercase tabular-nums" style={{ color: 'var(--color-ink-muted)' }}>{money(t.cost)} WAGES</div>
+        </div>
+      </div>
+      {(t.open > 0 || t.unpublished > 0) && (
+        <div className="rounded-2xl flex items-center gap-2 px-3 text-xs uppercase" style={tile}>
+          <TriangleAlert size={14} aria-hidden style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
+          <span style={{ color: 'var(--color-ink-label)' }}>
+            {[t.open > 0 && `${t.open} OPEN SHIFT${t.open > 1 ? 'S' : ''} TO FILL`, t.unpublished > 0 && `${t.unpublished} UNPUBLISHED`].filter(Boolean).join(' · ')}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

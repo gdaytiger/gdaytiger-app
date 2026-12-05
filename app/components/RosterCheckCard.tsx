@@ -33,8 +33,8 @@ export type RosterCheckData = {
   error?: string;
 } | null;
 
-const money = (n: number | null | undefined) => (n == null ? '—' : '$' + Math.round(n).toLocaleString());
-const pctColor = (v: RosterCheckDay['verdict']) =>
+export const money = (n: number | null | undefined) => (n == null ? '—' : '$' + Math.round(n).toLocaleString());
+export const pctColor = (v: RosterCheckDay['verdict']) =>
   v === 'above' ? 'var(--color-danger)' : v === 'in' ? 'var(--color-warning)' : v === 'below' ? 'var(--color-success)' : 'var(--color-ink-muted)';
 const shortDate = (s: string) => {
   const [, m, d] = s.split('-').map(Number);
