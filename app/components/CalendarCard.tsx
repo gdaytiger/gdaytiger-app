@@ -456,7 +456,7 @@ function EventForm({ date: dayOpen, onCancel, onAdded }: {
       <div className="flex items-center gap-2">
         <input value={sentence} onChange={e => setSentence(e.target.value)} autoFocus disabled={saving || reading}
           onKeyDown={e => { if (e.key === 'Enter') fillIn(); if (e.key === 'Escape') onCancel(); }}
-          placeholder="TYPE IT: COFFEE WITH SUPPLIER TUE 2PM AT THE CAFÉ" aria-label="Describe the event in plain English" className={`flex-1 ${fieldCls}`} style={field} />
+          placeholder="DESCRIBE THE EVENT" aria-label="Describe the event in plain English" className={`flex-1 ${fieldCls}`} style={field} />
         <button onClick={fillIn} disabled={!sentence.trim() || reading || saving} className="disabled:opacity-40 shrink-0"
           style={{ ...glassButtonStyle, display: 'flex', alignItems: 'center', gap: '4px' }}>
           <Sparkles size={13} strokeWidth={2.25} aria-hidden />{reading ? 'READING…' : 'FILL IN'}
