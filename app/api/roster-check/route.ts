@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/app/lib/auth';
 import { melbNowDate } from '@/app/lib/melbTime';
 import { SALES_NET_HISTORY } from '@/app/lib/salesHistory';
+import { readSalesDaily } from '@/app/lib/salesDaily';
 
 // ROSTER CHECK — forward-looking labour check, run BEFORE a roster is published.
 //
@@ -21,8 +22,6 @@ import { SALES_NET_HISTORY } from '@/app/lib/salesHistory';
 // Query: ?start=YYYY-MM-DD (default tomorrow, Melbourne) &days=N (1–28, default 7)
 
 const DEPUTY_ENDPOINT = process.env.DEPUTY_ENDPOINT;
-const NOTION_API_KEY = process.env.NOTION_API_KEY;
-const NOTION_PAGE_ID = '3403c99c0e858113a941c2118b3cdef9';
 
 const RATE = 39;                          // $/hr, line staff, incl 12% super ($38 validated at 9.5% SG)
 const ZONE: [number, number] = [35, 38];  // same labour zone as Weekly Flash
@@ -79,35 +78,6 @@ async function deputyQuery(resource: 'Roster' | 'Timesheet', start: string, end:
     if (batch.length < PAGE) break;
   }
   return out;
-}
-
-// Net sales per day from the rolling `sales_daily` Notion block (last ~180 days).
-async function readSalesDaily(): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let blocks: any[] = [];
-    let cursor: string | undefined;
-    do {
-      const res = await fetch(
-        `https://api.notion.com/v1/blocks/${NOTION_PAGE_ID}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`,
-        { headers: { Authorization: `Bearer ${NOTION_API_KEY}`, 'Notion-Version': '2022-06-28' }, cache: 'no-store' },
-      );
-      const data = await res.json();
-      blocks = blocks.concat(data.results || []);
-      cursor = data.has_more ? data.next_cursor : undefined;
-    } while (cursor);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const textOf = (b: any) => (b.code?.rich_text || []).map((r: any) => r.plain_text).join('');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const block = blocks.find((b: any) => b.type === 'code' && textOf(b).includes('"sales_daily"'));
-    if (!block) return map;
-    const payload = JSON.parse(textOf(block));
-    for (const d of payload.days || []) if (d?.date && typeof d.net === 'number') map.set(d.date, d.net);
-  } catch {
-    // Fail soft — the seeded history still covers last summer.
-  }
-  return map;
 }
 
 type DayAcc = { hours: number; shifts: number; open: number; unpublished: number; atPeak: number; atAfter: number };
@@ -205,24 +175,12 @@ export async function GET(req: NextRequest) {
     const tLyHours = sum((d) => d.lastYear.hours);
     const tSales = sum((d) => d.lastYear.sales || 0);
     const projectedPct = tSales > 0 ? r1(((tHours * RATE) / tSales) * 100) : null;
-    // A typical week's net sales (median of every complete Mon–Sun week on file, Square) —
-    // the Calendar shades weeks whose same week last year traded well above it ("busy weeks").
-    const weekTotals = new Map<string, { sum: number; n: number }>();
-    const daily = new Map<string, number>([...Object.entries(SALES_NET_HISTORY), ...salesLive.entries()]); // live overrides seed
-    for (const [d, v] of daily) {
-      const t = Date.parse(d + 'T00:00:00Z');
-      const monday = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
-      const w = weekTotals.get(monday) || { sum: 0, n: 0 };
-      weekTotals.set(monday, { sum: w.sum + v, n: w.n + 1 });
-    }
-    const full = [...weekTotals.values()].filter(w => w.n >= 6).map(w => w.sum).sort((a, b) => a - b); // ≥6: Christmas closed
-    const typicalWeek = full.length ? r2(full[Math.floor(full.length / 2)]) : null;
     const lyPct = tSales > 0 && tLyHours > 0 ? r1(((tLyHours * RATE) / tSales) * 100) : null;
 
     return NextResponse.json({
       generatedAt: new Date().toISOString(),
       range: { start, end, lyStart, lyEnd },
-      rate: RATE, zone: ZONE, typicalWeek,
+      rate: RATE, zone: ZONE,
       totals: {
         hours: r1(tHours), cost: r2(tHours * RATE),
         lyHours: r1(tLyHours), lySales: r2(tSales),

@@ -45,10 +45,8 @@ function monthCells(y: number, m: number): (number | null)[] {
   const n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
 }
-// Busy weeks (shaded in the month view): the same week LAST YEAR took at least BUSY_RATIO ×
-// a typical week's net sales in Square (typical = median week on file, from /api/roster-check).
-// Needs last year's sales for 4+ days of the week; the week's figure is their daily average × 7.
-const BUSY_RATIO = 1.25, BUSY_MIN_DAYS = 4;
+// Busy weeks (shaded in the month view) come from /api/busy-weeks: over the last 3 years of
+// Square sales, the same week traded on average 25%+ above a typical week for that year.
 const BUSY_BG = 'color-mix(in srgb, var(--color-warning) 14%, rgba(255,255,255,0.55))';
 const addDay = (date: string, n: number) => new Date(Date.parse(date + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -120,7 +118,6 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
   const [rosterMode, setRosterMode] = useState(false);
   const [rosterMonths, setRosterMonths] = useState<Record<string, Record<string, RosterCheckDay> | 'error'>>({});
   const monthKey = `${year}-${pad(month + 1)}`;
-  const [typicalWeek, setTypicalWeek] = useState<number | null>(null); // busy-week baseline (Square)
   const rosterAsked = useRef(new Set<string>()); // months already fetched (or in flight)
   useEffect(() => {
     if (view !== 'month' || rosterAsked.current.has(monthKey)) return; // both modes: busy weeks use it too
@@ -135,8 +132,6 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
         if (parts.some(p => !p || p.error)) throw new Error('deputy');
         const byDate: Record<string, RosterCheckDay> = {};
         for (const p of parts as NonNullable<RosterCheckData>[]) for (const d of p.days || []) byDate[d.date] = d;
-        const tw = (parts as NonNullable<RosterCheckData>[]).find(p => p.typicalWeek)?.typicalWeek;
-        if (tw) setTypicalWeek(tw);
         setRosterMonths(m => ({ ...m, [key]: byDate }));
       })
       .catch(() => { rosterAsked.current.delete(key); setRosterMonths(m => ({ ...m, [key]: 'error' })); });
@@ -149,23 +144,34 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
     return m;
   }, [data]);
   const colours = useMemo(() => calendarColours(data?.events || []), [data]);
-  // Dates (this month) that sit in a busy week — see BUSY_RATIO above. Uses every month loaded
-  // so far, so a week that crosses into the next month counts its days from both.
-  const busyTitle = `Same week last year took 25%+ more than a typical week in Square${typicalWeek ? ` (typical about ${'$'}${(typicalWeek / 1000).toFixed(1)}k)` : ''}`;
+  // Busy weeks: scores per Monday from /api/busy-weeks, fetched once per month shown.
+  const [busyScores, setBusyScores] = useState<Record<string, { score: number | null; threshold: number }>>({});
+  const busyAsked = useRef(new Set<string>());
+  useEffect(() => {
+    if (view !== 'month' || busyAsked.current.has(monthKey)) return;
+    busyAsked.current.add(monthKey);
+    const n = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    fetch(`/api/busy-weeks?from=${ymd(year, month, 1)}&to=${ymd(year, month, n)}`)
+      .then(r => r.json())
+      .then((j: { threshold?: number; weeks?: Record<string, { score: number | null }> }) => {
+        if (!j.weeks || !j.threshold) throw new Error('busy');
+        const add: Record<string, { score: number | null; threshold: number }> = {};
+        for (const [m, w] of Object.entries(j.weeks)) add[m] = { score: w.score, threshold: j.threshold };
+        setBusyScores(prev => ({ ...prev, ...add }));
+      })
+      .catch(() => { busyAsked.current.delete(monthKey); });
+  }, [view, monthKey, year, month]);
+  const busyTitle = 'Over the last 3 years in Square, this week traded 25%+ above a normal week';
   const busy = useMemo(() => {
     const out = new Set<string>();
-    if (!typicalWeek) return out;
-    const ly = new Map<string, number>();
-    for (const m of Object.values(rosterMonths)) if (typeof m === 'object') for (const d of Object.values(m)) if (d.lastYear.sales != null) ly.set(d.date, d.lastYear.sales);
     const cells = monthCells(year, month);
     for (let r = 0; r * 7 < cells.length; r++) {
       const monday = new Date(Date.UTC(year, month, 1 - ((new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7) + r * 7)).toISOString().slice(0, 10);
-      const week = Array.from({ length: 7 }, (_, i) => addDay(monday, i));
-      const sales = week.map(d => ly.get(d)).filter((v): v is number => v != null);
-      if (sales.length >= BUSY_MIN_DAYS && (sales.reduce((a, v) => a + v, 0) / sales.length) * 7 >= BUSY_RATIO * typicalWeek) week.forEach(d => out.add(d));
+      const w = busyScores[monday];
+      if (w?.score != null && w.score >= w.threshold) for (let i = 0; i < 7; i++) out.add(addDay(monday, i));
     }
     return out;
-  }, [rosterMonths, typicalWeek, year, month]);
+  }, [busyScores, year, month]);
   // Search every event the widget has (about 3 months back to a year ahead) by name or place.
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();

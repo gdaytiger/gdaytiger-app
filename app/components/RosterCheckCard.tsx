@@ -23,7 +23,6 @@ export type RosterCheckDay = {
 export type RosterCheckData = {
   range: { start: string; end: string; lyStart: string; lyEnd: string };
   rate: number; zone: [number, number];
-  typicalWeek?: number | null; // median Mon–Sun net sales on file (Square) — the Calendar's busy-week baseline
   totals: {
     hours: number; cost: number; lyHours: number; lySales: number;
     projectedPct: number | null; lyPct: number | null; verdict: RosterCheckDay['verdict'];
