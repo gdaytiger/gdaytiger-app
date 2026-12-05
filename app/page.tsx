@@ -3474,14 +3474,14 @@ export default function Home() {
 
         {/* LAUNCHER — uniform square tiles; tap opens the full widget below */}
         <LauncherGrid>
+          {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="shopping" chip={48} glyph={26} />} title="Shopping List" badgeText={shoppingBadge || undefined} active={openWidgets.has('shopping')} onClick={() => toggleWidget('shopping')} />}
           <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Suppliers" badgeText={supplierCount || undefined} alert={supplierAlert || (!isPartner && invoiceChecks > 0)} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
           <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || sweetsAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="socials" chip={48} glyph={26} />} title="Socials" badgeText={googlePending || undefined} alert={googlePending > 0} active={openWidgets.has('socials')} onClick={() => toggleWidget('socials')} />}
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
-          {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
-          {!isPartner && <LauncherTile icon={<WidgetIcon name="updates" chip={48} glyph={26} />} title="TigerOS Updates" badgeText={tigerOpenCount || undefined} active={openWidgets.has('updates')} onClick={() => toggleWidget('updates')} />}
           <LauncherTile icon={<WidgetIcon name="document" chip={48} glyph={26} />} title="The Document" badgeText={docBalance != null && Math.abs(docBalance) >= 1 ? `${docBalance > 0 ? '+' : '−'}$${Math.round(Math.abs(docBalance))}` : undefined} active={openWidgets.has('document')} onClick={() => toggleWidget('document')} />
+          {!isPartner && <LauncherTile icon={<WidgetIcon name="updates" chip={48} glyph={26} />} title="TigerOS Updates" badgeText={tigerOpenCount || undefined} active={openWidgets.has('updates')} onClick={() => toggleWidget('updates')} />}
         </LauncherGrid>
         {isPartner && (
           <button type="button" className="md:col-span-2 justify-self-center" style={BTN}
