@@ -41,6 +41,7 @@ var SD_PK_LOCATION  = 'SD_LOCATION_ID';
 // though they're paid in full. Counting COMPLETED only dropped ~10 orders / ~5% of sales a day.
 // Open orders with money still owing (an unpaid tab) are not counted.
 var SQ_SALE_STATES = ['COMPLETED', 'OPEN'];
+var SD_DAILY_LOOKBACK = 3;   // nightly update re-fetches this many days (rows are overwritten, not added)
 function sqIsSale_(o) {
   if (o.state === 'COMPLETED') return true;
   if (o.state !== 'OPEN') return false;
@@ -138,10 +139,21 @@ function refetchSalesDaily() {
 }
 
 // Daily incremental — yesterday's totals + summary refresh.
+// Runs nightly from runDailyPaymentFeeUpdate (PaymentFeeTracker.gs, 1am): its own 12:30am trigger
+// went missing (Dec 2026) and the script is at Apps Script's 20-trigger limit. Once a day only —
+// safe if a trigger of its own is ever added back.
+function runDailySalesUpdateOnce_() {
+  var props = PropertiesService.getScriptProperties();
+  var today = Utilities.formatDate(new Date(), SD_TZ, 'yyyy-MM-dd');
+  if (props.getProperty('SD_LAST_DAILY') === today) return;
+  props.setProperty('SD_LAST_DAILY', today);
+  runDailySalesUpdate();
+}
+
 function runDailySalesUpdate() {
   var sheet = sdGetSheet_();
   var end = new Date(); end.setHours(0, 0, 0, 0);  // today 00:00
-  var start = sdAddDays_(end, -1);                  // yesterday 00:00
+  var start = sdAddDays_(end, -SD_DAILY_LOOKBACK);  // last few days, so a missed night fills itself in
   var daily = sdFetchDailyTotals_(start, end);
   sdUpsertDailyRows_(sheet, daily);
   sdTrimOldRows_(sheet);
