@@ -2486,7 +2486,17 @@ export default function Home() {
   // state block (the server also verifies + retries for cross-device overlaps).
   const checkedStateQueue = useRef<Promise<unknown>>(Promise.resolve());
   const postCheckedState = (body: { blockId: string; date: string; checked: boolean }) => {
-    const run = () => fetch('/api/checked-state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+    // A save that fails (network blip, server error) is retried — a silent failure
+    // let the next refresh undo the tick ("it unchecked itself").
+    const run = async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await fetch('/api/checked-state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (r.ok) return;
+        } catch { /* retry */ }
+        await new Promise(res => setTimeout(res, 1500 * (attempt + 1)));
+      }
+    };
     const p = checkedStateQueue.current.then(run, run);
     checkedStateQueue.current = p;
     return p;
@@ -2741,8 +2751,13 @@ export default function Home() {
     const res = await fetch(url);
     if (res.status === 401) { window.location.assign('/login'); return; }
     const d = await res.json();
-    const freshTasks = applyServerChecked(d.dailyTasks, d.todayStr, state);
+    // reconcilePending again now: ticks made WHILE this request was loading (e.g. right
+    // after switching back to the app) aren't in `state` — without this they vanished.
+    const freshTasks = applyServerChecked(d.dailyTasks, d.todayStr, reconcilePending(state));
     setData(prev => {
+      // Shopping items ticked this session stay ticked even if Notion hasn't caught up yet.
+      const shopTicked = new Set(prev?.dailyTasks.filter(t => t.isShopping && t.checked).map(t => t.id) ?? []);
+      if (shopTicked.size) for (let i = 0; i < freshTasks.length; i++) if (freshTasks[i].isShopping && shopTicked.has(freshTasks[i].id)) freshTasks[i] = { ...freshTasks[i], checked: true };
       // getShoppingTasks() only returns unchecked items from Notion — re-inject any
       // shopping items that were checked in this session so they stay visible in the
       // widget with strikethrough across soft refreshes (tab focus, mutation refetches).
@@ -2766,9 +2781,10 @@ export default function Home() {
   const fetchWeekTasks = async (state: Record<string, string[]>, bustCache = false) => {
     const url = bustCache ? `/api/week-tasks?t=${Date.now()}` : '/api/week-tasks';
     const d = await fetch(url).then(r => r.json());
+    const live = reconcilePending(state); // + ticks made while loading
     const enriched: Record<string, WeekDay> = {};
     for (const [date, day] of Object.entries(d.days as Record<string, WeekDay>)) {
-      enriched[date] = { ...day, tasks: applyServerChecked(day.tasks, date, state) };
+      enriched[date] = { ...day, tasks: applyServerChecked(day.tasks, date, live) };
     }
     setWeekTasks(enriched);
   };
@@ -2780,9 +2796,10 @@ export default function Home() {
       fetchServerState(),
       fetch(`/api/week-tasks?t=${Date.now()}`).then(r => r.json()),
     ]);
+    const live = reconcilePending(state); // + ticks made while loading
     const enriched: Record<string, WeekDay> = {};
     for (const [date, day] of Object.entries(weekRaw.days as Record<string, WeekDay>)) {
-      enriched[date] = { ...day, tasks: applyServerChecked(day.tasks, date, state) };
+      enriched[date] = { ...day, tasks: applyServerChecked(day.tasks, date, live) };
     }
     setWeekTasks(enriched);
     if (opts.dashboard) await fetchDashboard(state, true);
