@@ -1,0 +1,197 @@
+'use client';
+
+// Socials → Research: weekly research agents (stage 1 of 3).
+//   Sales Movers — apps-script/ResearchSales.js (Square, Mondays 5am) → research_sales
+//   Review Miner — apps-script-gbp/GbpResearch.js (Google reviews + Claude, Mondays ~5am) → research_reviews
+//   What's On    — worked out here from the Calendar feed + /api/busy-weeks (always current)
+// Each agent row shows a status dot: green = ran fine this week, amber = older than a
+// week, red = last run failed, grey = hasn't run yet. Tap a row for its findings.
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { TrendingUp, MessageSquareQuote, CalendarDays } from 'lucide-react';
+import { glassTileStyle, glassSelectedStyle } from '@/app/lib/theme';
+import { Pill } from '@/app/components/ui';
+import type { CalendarData } from './CalendarCard';
+
+type Mover = { name: string; qty: number; avg: number; change: number | null; net: number };
+type SalesBlock = {
+  updated?: string; error?: string | null; week?: { start: string; end: string };
+  rising?: Mover[]; falling?: Mover[]; newItems?: Mover[]; top?: Mover[];
+  totals?: { items: number; avgItems: number };
+};
+type Theme = { theme: string; count: number; quote: string };
+type ReviewsBlock = {
+  updated?: string; error?: string | null; summary?: string; postIdea?: string;
+  praise?: Theme[]; complaints?: Theme[];
+  items?: { name: string; mentions: number; sentiment: string }[];
+  reviews?: number; withText?: number; avg?: number | null; from?: string | null; to?: string | null;
+};
+type AgentKey = 'sales' | 'reviews' | 'whatson';
+type Status = 'ok' | 'stale' | 'error' | 'none';
+
+const ROW_H = 62;
+const WEEK_MS = 8 * 864e5;            // a weekly agent is "stale" after 8 days
+const AHEAD_DAYS = 42;                // What's On looks 6 weeks ahead
+const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
+const DOT: Record<Status, string> = { ok: 'var(--color-success)', stale: 'var(--color-warning)', error: 'var(--color-danger)', none: 'var(--color-ink-muted)' };
+const DOT_TITLE: Record<Status, string> = { ok: 'Ran fine this week', stale: 'Last run was over a week ago', error: 'Last run failed', none: 'Hasn’t run yet' };
+
+const blockStatus = (b: { updated?: string; error?: string | null } | null | undefined): Status =>
+  !b || !b.updated ? 'none' : b.error ? 'error' : Date.now() - Date.parse(b.updated) > WEEK_MS ? 'stale' : 'ok';
+const ymdAdd = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const shortDate = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).toUpperCase();
+const dayMonth = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' }).toUpperCase();
+const ago = (iso?: string) => {
+  if (!iso) return '';
+  const h = Math.round((Date.now() - Date.parse(iso)) / 36e5);
+  return h < 1 ? 'JUST NOW' : h < 24 ? `${h}H AGO` : `${Math.round(h / 24)}D AGO`;
+};
+
+export default function ResearchCard({ active, calendar, today }: { active: boolean; calendar: CalendarData; today: string }) {
+  const [data, setData] = useState<{ sales: SalesBlock | null; reviews: ReviewsBlock | null } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<{ monday: string; pct: number }[]>([]);
+  const [open, setOpen] = useState<AgentKey>('sales');
+
+  useEffect(() => {
+    if (!active || data) return;
+    fetch('/api/research', { cache: 'no-store' }).then(r => r.json())
+      .then(d => { if (d.error) throw new Error(d.error); setData({ sales: d.sales, reviews: d.reviews }); })
+      .catch(() => setFailed(true));
+    fetch(`/api/busy-weeks?from=${today}&to=${ymdAdd(today, AHEAD_DAYS)}`).then(r => r.json())
+      .then((j: { threshold?: number; weeks?: Record<string, { score: number | null }> }) => {
+        const t = j.threshold || 1.25;
+        setBusy(Object.entries(j.weeks || {}).filter(([, w]) => w.score != null && w.score >= t)
+          .map(([monday, w]) => ({ monday, pct: Math.round(((w.score as number) - 1) * 100) })));
+      }).catch(() => {});
+  }, [active, data, today]);
+
+  // What's On: holidays, special days and events in the next 6 weeks (one line per title,
+  // so a multi-day event shows once), plus busy weeks from 3 years of Square sales.
+  const whatsOn = useMemo(() => {
+    const end = ymdAdd(today, AHEAD_DAYS), seen = new Set<string>();
+    return (calendar?.events || [])
+      .filter(e => e.date >= today && e.date <= end)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .filter(e => { const k = e.title.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  }, [calendar, today]);
+
+  const agents: { key: AgentKey; name: string; icon: React.ReactNode; status: Status; note: string }[] = [
+    { key: 'sales', name: 'Sales Movers', icon: <TrendingUp size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.sales), note: data?.sales?.updated ? ago(data.sales.updated) : 'MONDAYS 5AM' },
+    { key: 'reviews', name: 'Review Miner', icon: <MessageSquareQuote size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.reviews), note: data?.reviews?.updated ? ago(data.reviews.updated) : 'MONDAYS 5AM' },
+    { key: 'whatson', name: 'What’s On', icon: <CalendarDays size={18} strokeWidth={2} />, status: !calendar ? 'none' : calendar.error ? 'error' : 'ok', note: 'LIVE' },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-3xl p-4 flex flex-col gap-3" style={glassTileStyle}>
+        <div className="flex items-center gap-3">
+          <span className="flex items-center justify-center rounded-xl text-lg font-bold shrink-0"
+            style={{ width: 36, height: 36, background: 'var(--color-ink-label)', color: 'white', fontFamily: 'var(--font-display)' }}>1</span>
+          <span className="text-lg tracking-wide uppercase" style={LABEL}>Research</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex-1" style={{ height: 1, background: 'rgba(0,0,0,0.08)' }} />
+          <Pill tone="muted">{agents.length} AGENTS</Pill>
+        </div>
+        {agents.map(a => {
+          const sel = open === a.key;
+          return (
+            <button key={a.key} type="button" onClick={() => setOpen(a.key)} aria-pressed={sel}
+              className="rounded-2xl flex items-center gap-3 px-3 text-left"
+              style={{ ...glassTileStyle, ...(sel ? glassSelectedStyle : {}), minHeight: ROW_H }}>
+              <span className="flex items-center justify-center rounded-xl shrink-0"
+                style={{ width: 36, height: 36, background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.06)', color: 'var(--color-ink-label)' }}>{a.icon}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-gray-800 uppercase truncate">{a.name}</span>
+                <span className="block text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>{a.note}</span>
+              </span>
+              <span title={DOT_TITLE[a.status]} aria-label={DOT_TITLE[a.status]} className="shrink-0"
+                style={{ width: 10, height: 10, borderRadius: 5, background: DOT[a.status] }} />
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="rounded-3xl p-4 flex flex-col gap-3" style={glassTileStyle}>
+        {open === 'sales' && <SalesDetail b={data?.sales} loading={!data && !failed} />}
+        {open === 'reviews' && <ReviewsDetail b={data?.reviews} loading={!data && !failed} />}
+        {open === 'whatson' && <WhatsOnDetail events={whatsOn} busy={busy} />}
+      </div>
+    </div>
+  );
+}
+
+function Heading({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2 mt-1">
+      <span className="text-xs tracking-widest uppercase" style={LABEL}>{children}</span>
+      {right}
+    </div>
+  );
+}
+function Line({ left, right, sub, tone }: { left: string; right?: string; sub?: string; tone?: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold text-gray-800 uppercase">{left}</div>
+        {sub && <div className="text-xs text-gray-500">{sub}</div>}
+      </div>
+      {right && <span className="text-sm font-bold tabular-nums shrink-0" style={{ color: tone || 'var(--color-ink-label)' }}>{right}</span>}
+    </div>
+  );
+}
+function Waiting({ loading, error, what }: { loading: boolean; error?: string | null; what: string }) {
+  return <p className="text-xs uppercase" style={{ color: error ? 'var(--color-danger)' : 'var(--color-ink-muted)' }}>
+    {loading ? 'LOADING…' : error ? `LAST RUN FAILED: ${error}` : `${what} RUNS EVERY MONDAY AT 5AM — NOTHING YET.`}
+  </p>;
+}
+
+function SalesDetail({ b, loading }: { b?: SalesBlock | null; loading: boolean }) {
+  if (!b || b.error || !b.week) return <Waiting loading={loading} error={b?.error} what="SALES MOVERS" />;
+  const pct = (m: Mover) => m.change == null ? '' : `${m.change > 0 ? '+' : ''}${m.change}%`;
+  const sub = (m: Mover) => `${m.qty} sold · usually ${m.avg} a week`;
+  const t = b.totals;
+  return (
+    <>
+      <Heading>Week of {dayMonth(b.week.start)} – {dayMonth(b.week.end)}</Heading>
+      {t && <p className="text-xs text-gray-500 -mt-2">{t.items} items sold, against a usual {t.avgItems} (average of the 4 weeks before).</p>}
+      {!!b.rising?.length && <><Heading>Rising</Heading>{b.rising.map(m => <Line key={m.name} left={m.name} sub={sub(m)} right={pct(m)} tone="var(--color-success)" />)}</>}
+      {!!b.newItems?.length && <><Heading>New this week</Heading>{b.newItems.map(m => <Line key={m.name} left={m.name} sub={`${m.qty} sold`} right="NEW" tone="var(--color-success)" />)}</>}
+      {!!b.falling?.length && <><Heading>Falling</Heading>{b.falling.map(m => <Line key={m.name} left={m.name} sub={sub(m)} right={pct(m)} tone="var(--color-danger)" />)}</>}
+      {!!b.top?.length && <><Heading>Top sellers</Heading>{b.top.map(m => <Line key={m.name} left={m.name} right={`${m.qty}`} />)}</>}
+      {!b.rising?.length && !b.falling?.length && !b.newItems?.length && <p className="text-xs text-gray-500">No big movers — every item sold within 20% of its usual week.</p>}
+    </>
+  );
+}
+
+function ReviewsDetail({ b, loading }: { b?: ReviewsBlock | null; loading: boolean }) {
+  if (!b || b.error || b.reviews == null) return <Waiting loading={loading} error={b?.error} what="REVIEW MINER" />;
+  const tone = (s: string) => s === 'positive' ? 'var(--color-success)' : s === 'negative' ? 'var(--color-danger)' : 'var(--color-warning)';
+  return (
+    <>
+      <Heading right={b.avg != null ? <Pill tone="muted">{b.avg}★ · {b.reviews} REVIEWS</Pill> : undefined}>
+        {b.from && b.to ? `${dayMonth(b.from)} – ${dayMonth(b.to)}` : 'Recent reviews'}
+      </Heading>
+      {b.summary && <p className="text-sm text-gray-700 -mt-1">{b.summary}</p>}
+      {!!b.praise?.length && <><Heading>Customers love</Heading>{b.praise.map(p => <Line key={p.theme} left={p.theme} sub={`“${p.quote}”`} right={`×${p.count}`} tone="var(--color-success)" />)}</>}
+      {!!b.complaints?.length && <><Heading>Complaints</Heading>{b.complaints.map(p => <Line key={p.theme} left={p.theme} sub={`“${p.quote}”`} right={`×${p.count}`} tone="var(--color-danger)" />)}</>}
+      {!!b.items?.length && <><Heading>Items mentioned</Heading>{b.items.map(i => <Line key={i.name} left={i.name} sub={i.sentiment} right={`×${i.mentions}`} tone={tone(i.sentiment)} />)}</>}
+      {b.postIdea && <><Heading>Post idea</Heading><p className="text-sm text-gray-700">{b.postIdea}</p></>}
+    </>
+  );
+}
+
+function WhatsOnDetail({ events, busy }: { events: NonNullable<CalendarData>['events']; busy: { monday: string; pct: number }[] }) {
+  return (
+    <>
+      <Heading>Next 6 weeks</Heading>
+      {!!busy.length && busy.map(w => (
+        <Line key={w.monday} left={`Busy week · ${dayMonth(w.monday)}`} sub={`Usually ${w.pct}% above a normal week (last 3 years in Square)`} right="BUSY" tone="var(--color-warning)" />
+      ))}
+      {events.length ? events.map(e => (
+        <Line key={e.id + e.date} left={e.title} sub={shortDate(e.date) + (e.calendar ? ` · ${e.calendar}` : '')} />
+      )) : <p className="text-xs text-gray-500">Nothing in the calendar for the next 6 weeks.</p>}
+    </>
+  );
+}

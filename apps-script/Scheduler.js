@@ -26,6 +26,7 @@ var SCHED_JOBS = [
   { fn: 'runTakeawayCupCounter',    at: '03:00', what: 'Takeaway cups (TakeawayCupCounter.gs)' },
   { fn: 'runCashupSheets',          at: '03:00', monthDay: 1, what: 'Cash-up sheets (CashupSheets.gs)' },
   { fn: 'runMorningBrief',          at: '04:00', what: 'Morning brief (MorningBrief.gs)' },
+  { fn: 'runResearchSales',         at: '05:00', weekday: 1, what: 'Research — sales movers (ResearchSales.gs)' },
   { fn: 'syncAflFixture',           at: '04:00', what: 'St Kilda fixture (AflFixture.gs)' },
   { fn: 'rebuildInvoiceTextCache',  at: '04:00', what: 'Invoice text cache (AddIngredient.gs)' },
   { fn: 'runWeeklyMarginReview',    at: '06:00', what: 'Margin review (MarginReview.gs)' },

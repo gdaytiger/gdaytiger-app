@@ -1,7 +1,7 @@
 'use client';
 
 import { Children, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react';
-import { Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, type LucideIcon } from 'lucide-react';
+import { Radar, Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, type LucideIcon } from 'lucide-react';
 import {
   DndContext, DragEndEvent, MouseSensor, TouchSensor, useSensor, useSensors,
   closestCenter, pointerWithin, useDroppable, type CollisionDetection,
@@ -14,6 +14,7 @@ import AddIngredientModal from './components/AddIngredientModal';
 import MorningCard from './components/MorningCard';
 import GoogleReviewsCard from './components/GoogleReviewsCard';
 import InvoicesCard from './components/InvoicesCard';
+import ResearchCard from './components/ResearchCard';
 import StoryMakerCard from './components/StoryMakerCard';
 import TheDocumentCard from './components/TheDocumentCard';
 import Greeting from './components/Greeting';
@@ -2421,7 +2422,7 @@ export default function Home() {
   // Which of the four launcher widgets are expanded to full cards. Empty = all
   // collapsed to square tiles (resets every load by design).
   const [openWidgets, setOpenWidgets] = useState<Set<string>>(() => new Set());
-  const [socialTab, setSocialTab] = useState<'story' | 'google'>('story');
+  const [socialTab, setSocialTab] = useState<'story' | 'google' | 'research'>('story');
   // Suppliers widget tabs (Prices = old Supplier Prices, Invoices = invoice inbox).
   const [supplierTab, setSupplierTab] = useState<'prices' | 'invoices'>('prices');
   // THE DOCUMENT launcher badge — net $ owed either way (Isola tally).
@@ -3650,6 +3651,7 @@ export default function Home() {
               {([
                 { key: 'story', label: 'DAILY STORY', count: undefined },
                 { key: 'google', label: 'GOOGLE', count: googlePending || undefined },
+                { key: 'research', label: 'RESEARCH', count: undefined },
               ] as const).map(({ key, label, count }) => {
                 const selected = socialTab === key;
                 return (
@@ -3657,7 +3659,9 @@ export default function Home() {
                     className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
                     style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em',
                       ...(selected ? glassSelectedStyle : {}) }}>
-                    <WidgetIcon name={key} chip={28} glyph={17} />
+                    {key === 'research'
+                      ? <Radar size={17} strokeWidth={2} aria-hidden className="shrink-0" style={{ color: 'var(--color-ink-label)' }} />
+                      : <WidgetIcon name={key} chip={28} glyph={17} />}
                     <span className="truncate">{label}</span>
                     {count !== undefined && <span className="text-xs text-gray-400" style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</span>}
                   </button>
@@ -3669,6 +3673,9 @@ export default function Home() {
             </div>
             <div style={{ display: socialTab === 'google' ? 'block' : 'none' }}>
               <GoogleReviewsCard active={openWidgets.has('socials') && socialTab === 'google'} onCount={setGooglePending} />
+            </div>
+            <div style={{ display: socialTab === 'research' ? 'block' : 'none' }}>
+              <ResearchCard active={openWidgets.has('socials') && socialTab === 'research'} calendar={calendar} today={todayStr} />
             </div>
           </Card>
         </div>
