@@ -11,7 +11,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { TrendingUp, MessageSquareQuote, CalendarDays } from 'lucide-react';
 import { glassTileStyle, glassSelectedStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
-import type { CalendarData } from './CalendarCard';
+import { calendarLabel, eventWhen, type CalendarData } from './CalendarCard';
 
 type Mover = { name: string; qty: number; avg: number; change: number | null; net: number };
 type SalesBlock = {
@@ -50,7 +50,7 @@ const ago = (iso?: string) => {
 export default function ResearchCard({ active, calendar, today }: { active: boolean; calendar: CalendarData; today: string }) {
   const [data, setData] = useState<{ sales: SalesBlock | null; reviews: ReviewsBlock | null } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState<{ monday: string; pct: number }[]>([]);
+  const [busy, setBusy] = useState<{ monday: string; score: number }[]>([]);
   const [open, setOpen] = useState<AgentKey>('sales');
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function ResearchCard({ active, calendar, today }: { active: bool
       .then((j: { threshold?: number; weeks?: Record<string, { score: number | null }> }) => {
         const t = j.threshold || 1.25;
         setBusy(Object.entries(j.weeks || {}).filter(([, w]) => w.score != null && w.score >= t)
-          .map(([monday, w]) => ({ monday, pct: Math.round(((w.score as number) - 1) * 100) })));
+          .map(([monday, w]) => ({ monday, score: w.score as number })));
       }).catch(() => {});
   }, [active, data, today]);
 
@@ -182,16 +182,29 @@ function ReviewsDetail({ b, loading }: { b?: ReviewsBlock | null; loading: boole
   );
 }
 
-function WhatsOnDetail({ events, busy }: { events: NonNullable<CalendarData>['events']; busy: { monday: string; pct: number }[] }) {
+function WhatsOnDetail({ events, busy }: { events: NonNullable<CalendarData>['events']; busy: { monday: string; score: number }[] }) {
+  // Back-to-back busy weeks become one stretch ("Busy · 21 Dec – 24 Jan, up to 2.9×").
+  const stretches: { start: string; end: string; peak: number }[] = [];
+  for (const w of [...busy].sort((a, b) => a.monday.localeCompare(b.monday))) {
+    const last = stretches[stretches.length - 1];
+    if (last && ymdAdd(last.end, 1) === w.monday) { last.end = ymdAdd(w.monday, 6); last.peak = Math.max(last.peak, w.score); }
+    else stretches.push({ start: w.monday, end: ymdAdd(w.monday, 6), peak: w.score });
+  }
+  // One list in date order: busy stretches sit where they start.
+  const rows = [
+    ...stretches.map(s => ({ date: s.start, key: 'busy' + s.start, node: (
+      <Line key={'busy' + s.start} left={`Busy · ${dayMonth(s.start)} – ${dayMonth(s.end)}`}
+        sub={`Up to ${s.peak.toFixed(1)}× a normal week (last 3 years in Square)`} right="BUSY" tone="var(--color-warning)" />) })),
+    ...events.map(e => {
+      const cal = e.calendar ? calendarLabel(e.calendar) : '';
+      const sub = [shortDate(e.date), eventWhen(e), cal && cal !== 'YOU' ? cal : ''].filter(Boolean).join(' · ');
+      return { date: e.date, key: e.id + e.date, node: <Line key={e.id + e.date} left={e.title} sub={sub} /> };
+    }),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.key.startsWith('busy') ? -1 : 1));
   return (
     <>
       <Heading>Next 6 weeks</Heading>
-      {!!busy.length && busy.map(w => (
-        <Line key={w.monday} left={`Busy week · ${dayMonth(w.monday)}`} sub={`Usually ${w.pct}% above a normal week (last 3 years in Square)`} right="BUSY" tone="var(--color-warning)" />
-      ))}
-      {events.length ? events.map(e => (
-        <Line key={e.id + e.date} left={e.title} sub={shortDate(e.date) + (e.calendar ? ` · ${e.calendar}` : '')} />
-      )) : <p className="text-xs text-gray-500">Nothing in the calendar for the next 6 weeks.</p>}
+      {rows.length ? rows.map(r => r.node) : <p className="text-xs text-gray-500">Nothing in the calendar for the next 6 weeks.</p>}
     </>
   );
 }

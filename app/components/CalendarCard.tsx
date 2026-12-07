@@ -68,7 +68,7 @@ export function calendarColours(events: CalendarEvent[]): Map<string, string> {
   return new Map(names.map((n, i) => [n, CAL_COLOURS[i % CAL_COLOURS.length]]));
 }
 // Legend name: your own (an email address) shows as "YOU".
-const calendarLabel = (name: string) => (name.includes('@') || !name ? 'YOU' : name.toUpperCase());
+export const calendarLabel = (name: string) => (name.includes('@') || !name ? 'YOU' : name.toUpperCase());
 
 // "9AM–10AM · PLACE" — the grey line under an event (here and on the Daily To Do).
 export function eventWhen(e: CalendarEvent): string {
