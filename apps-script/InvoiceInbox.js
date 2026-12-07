@@ -15,7 +15,9 @@
 //   3. Files the PDF in Drive: Supplier Invoices/<Supplier>/<Year>/
 //   4. Logs it to the "Invoice Inbox" tab (dupes, gaps, corrections, history)
 //   5. Feeds known prices into FOOD costings (INBOX_PRICE_RULES)
-// Anything doubtful → subject starts "CHECK – " and it shows in TigerOS for a fix.
+// Anything doubtful is HELD: filed in Drive and logged (status 'held'), but NOT emailed and no
+// prices pushed. It waits in TigerOS → Suppliers → Invoices → "Needs a look"; Approve & send
+// (after fixing supplier / number / date if needed) sends the normal email. No CHECK emails.
 //
 // SETUP (once):
 //   1. Script Properties → add ANTHROPIC_API_KEY (same key as Vercel)
@@ -259,7 +261,9 @@ function inboxProcessBlob_(blob, source) {
         ok: true, duplicate: true,
         supplier: names.subject, invoiceNumber: invNo,
         invoiceDate: invDate ? inboxFmt_(invDate, 'dd/MM/yyyy') : '',
-        message: 'Already processed on ' + dupe.processed + ' — not emailed again.',
+        message: dupe.status === 'held'
+          ? 'Already waiting for your check in TigerOS (scanned ' + dupe.processed + ').'
+          : 'Already processed on ' + dupe.processed + ' — not emailed again.',
       };
     }
 
@@ -269,8 +273,9 @@ function inboxProcessBlob_(blob, source) {
       if (gap) flags.push(gap);
     }
 
+    // Anything doubtful waits for approval in TigerOS (a likely-missed invoice alone doesn't).
     const needsCheck = flags.some(function (f) { return !/^Possible missed/.test(f); });
-    const subject = inboxSubject_(names.subject, invNo, invDate, needsCheck);
+    const subject = inboxSubject_(names.subject, invNo, invDate, false);
 
     // File in Drive
     const year   = invDate ? inboxFmt_(invDate, 'yyyy') : inboxFmt_(new Date(), 'yyyy');
@@ -279,32 +284,35 @@ function inboxProcessBlob_(blob, source) {
     const fname  = inboxFileName_(names.folder, invNo, invDate, ext);
     const file   = folder.createFile(pdf.copyBlob().setName(fname));
 
-    // Email
-    inboxSend_(subject, inboxBody_(names.subject, invNo, invDate, d, flags, file.getUrl()), file.getBlob().setName(inboxAttachName_(names.subject, invNo, invDate, ext)));
-
-    // Prices
-    const priceLog = inboxApplyPrices_(names.subject + ' ' + (d.supplier_name || ''), d.line_items || []);
+    // Email + prices — only once it's clean. Held invoices do both on approval (inboxCorrect_).
+    let priceLog = [];
+    if (!needsCheck) {
+      inboxSend_(subject, inboxBody_(names.subject, invNo, invDate, d, flags, file.getUrl()), file.getBlob().setName(inboxAttachName_(names.subject, invNo, invDate, ext)));
+      priceLog = inboxApplyPrices_(names.subject + ' ' + (d.supplier_name || ''), d.line_items || []);
+    }
 
     // Log
     const sheet = inboxLogSheet_();
     sheet.appendRow([
       new Date(), source, names.subject, invNo, invDate || '', isFinite(totalNum) ? totalNum : '',
       d.payment_status || 'unknown', d.confidence || '', flags.join(' | '), subject,
-      file.getUrl(), file.getId(), 'sent', inboxAbn_(d.abn), d.supplier_name || '', JSON.stringify(d.line_items || []),
+      file.getUrl(), file.getId(), needsCheck ? 'held' : 'sent', inboxAbn_(d.abn), d.supplier_name || '', JSON.stringify(d.line_items || []),
     ]);
 
     return {
       ok: true, row: sheet.getLastRow(), supplier: names.subject, invoiceNumber: invNo,
       invoiceDate: invDate ? inboxFmt_(invDate, 'dd/MM/yyyy') : '', total: isFinite(totalNum) ? totalNum : null,
       payment: d.payment_status || 'unknown', flags: flags, subject: subject, driveUrl: file.getUrl(), prices: priceLog,
+      held: needsCheck,
     };
   } finally {
     lock.releaseLock();
   }
 }
 
-// Fix a doubtful read: new supplier / invoice no / date → re-send with the right
-// subject, rename the Drive file, update the log, and remember the supplier name.
+// Approve a held invoice (first send, then its prices) or fix one already sent (re-send):
+// supplier / invoice no / date as given, rename the Drive file, update the log, and
+// remember the supplier name.
 function inboxCorrect_(p) {
   const sheet = inboxLogSheet_();
   const row = Number(p.row);
@@ -330,8 +338,9 @@ function inboxCorrect_(p) {
   const ext = file ? inboxExt_(file.getBlob()) : 'pdf';
   if (file) file.setName(inboxFileName_(supplier.replace(/\s*\(.*\)\s*$/, ''), invNo, invDate, ext));
   const lines = (function () { try { return JSON.parse(rec.linesJson || '[]'); } catch (e) { return []; } })();
+  const held = rec.status === 'held';
   inboxSend_(subject,
-    'Corrected — replaces "' + rec.subject + '".\n\n' +
+    (held ? '' : 'Corrected — replaces "' + rec.subject + '".\n\n') +
       inboxBody_(supplier, invNo, invDate, { total: rec.total, payment_status: rec.payment, line_items: lines }, [], file ? file.getUrl() : ''),
     file ? file.getBlob().setName(inboxAttachName_(supplier, invNo, invDate, ext)) : null);
 
@@ -340,8 +349,10 @@ function inboxCorrect_(p) {
   sheet.getRange(row, 5, 1, 1).setValue(invDate);
   sheet.getRange(row, 9, 1, 1).setValue('');
   sheet.getRange(row, 10, 1, 1).setValue(subject);
-  sheet.getRange(row, 13, 1, 1).setValue('corrected');
-  return { ok: true, row: row, subject: subject };
+  sheet.getRange(row, 13, 1, 1).setValue(held ? 'approved' : 'corrected');
+  // Held invoices haven't fed FOOD costings yet — do it now the read is confirmed.
+  const prices = held ? inboxApplyPrices_(supplier + ' ' + (rec.rawSupplier || ''), lines) : [];
+  return { ok: true, row: row, subject: subject, prices: prices };
 }
 
 function inboxList_(limit) {
@@ -580,7 +591,7 @@ function inboxFindRow_(supplier, invNo) {
   for (let i = 0; i < vals.length; i++) {
     const r = inboxRowObj_(vals[i]);
     if (String(r.supplier) === supplier && String(r.invoiceNumber) === invNo) {
-      return { processed: r.processed instanceof Date ? inboxFmt_(r.processed, 'dd/MM/yyyy') : String(r.processed) };
+      return { processed: r.processed instanceof Date ? inboxFmt_(r.processed, 'dd/MM/yyyy') : String(r.processed), status: r.status };
     }
   }
   return null;

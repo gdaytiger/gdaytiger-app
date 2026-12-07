@@ -10,7 +10,8 @@ import { requireSession } from '@/app/lib/auth';
 //   GET    → recent invoices (log tab) + scanner online status;  ?job=<id> → scan job status
 //   POST   → multipart { file, source } — one invoice per request
 //            JSON { op: 'requestScan' } — Scan button (see scan-helper/)
-//   PATCH  → { row, supplier, invoiceNumber, invoiceDate } — fix a CHECK and re-send
+//   PATCH  → { row, supplier, invoiceNumber, invoiceDate } — approve a held invoice and send it
+//            (or fix one already sent and re-send)
 
 export const maxDuration = 60; // Claude read + Drive + Gmail inside Apps Script
 

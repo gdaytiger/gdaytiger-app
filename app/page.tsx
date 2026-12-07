@@ -2426,6 +2426,7 @@ export default function Home() {
   const [socialTab, setSocialTab] = useState<'story' | 'google' | 'research' | 'reels'>('story');
   // Suppliers widget tabs (Prices = old Supplier Prices, Invoices = invoice inbox).
   const [supplierTab, setSupplierTab] = useState<'prices' | 'invoices'>('prices');
+  const [invoiceChecks, setInvoiceChecks] = useState(0);   // held invoices waiting for approval
   // THE DOCUMENT launcher badge — net $ owed either way (Isola tally).
   const [docBalance, setDocBalance] = useState<number | null>(null);
   // THE DOCUMENT tab + live Clean Transactions count (the widget's own number wins once it has loaded).
@@ -3511,7 +3512,7 @@ export default function Home() {
         <LauncherGrid>
           {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="shopping" chip={48} glyph={26} />} title="Shopping List" badgeText={shoppingBadge || undefined} active={openWidgets.has('shopping')} onClick={() => toggleWidget('shopping')} />}
-          <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Suppliers" badgeText={supplierCount || undefined} alert={supplierAlert} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
+          <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Suppliers" badgeText={supplierCount || undefined} alert={supplierAlert || (!isPartner && invoiceChecks > 0)} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
           <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || sweetsAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="socials" chip={48} glyph={26} />} title="Socials" badgeText={googlePending || undefined} alert={googlePending > 0} active={openWidgets.has('socials')} onClick={() => toggleWidget('socials')} />}
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
@@ -3707,7 +3708,7 @@ export default function Home() {
             <div className="flex items-stretch gap-2 mb-4" role="tablist" aria-label="Suppliers">
               {([
                 { key: 'prices', label: 'PRICES', icon: <WidgetIcon name="supplier" chip={28} glyph={17} />, count: supplierCount || undefined },
-                { key: 'invoices', label: 'INVOICES', icon: <Receipt size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />, count: undefined },
+                { key: 'invoices', label: 'INVOICES', icon: <Receipt size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />, count: invoiceChecks || undefined },
               ] as const).map(({ key, label, icon, count }) => {
                 const selected = supplierTab === key;
                 return (
@@ -3723,7 +3724,7 @@ export default function Home() {
               })}
             </div>
           )}
-          supplierInvoices={isPartner ? null : <InvoicesCard active={openWidgets.has('supplier') && supplierTab === 'invoices'} />}
+          supplierInvoices={isPartner ? null : <InvoicesCard active={openWidgets.has('supplier') && supplierTab === 'invoices'} onNeedsCheck={setInvoiceChecks} />}
           onCollapse={(k) => toggleWidget(k)}
           onChangedCount={setSupplierShifted}
           onIngredientsChanged={() => fetch('/api/ingredient-prices').then(r => r.json()).then(d => setIngredientPrices(d)).catch(() => {})} />
