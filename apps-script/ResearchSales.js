@@ -9,6 +9,7 @@
 //  overall, an item is "expected" to sell 11% fewer too, and only moves beyond that count.
 //    rising  — sold ≥ RS_MIN_QTY last week and ≥ RS_MIN_CHANGE above expected
 //    falling — averaged ≥ RS_MIN_QTY and ≥ RS_MIN_CHANGE below expected
+//    (both ranked by units gained / lost, not by %)
 //    new     — not sold in the 4 weeks before, ≥ RS_MIN_NEW last week
 //    top     — best sellers last week
 //  Writes a `research_sales` JSON block on the OS page (read by /api/research).
@@ -82,10 +83,11 @@ function rsCompare_(weeks) {
   });
   var r = function (list) { return list.slice(0, RS_LIST); };
   return {
+    // Ranked by units gained / lost vs expected, so a big seller up 88% beats water up 276%.
     rising: r(rows.filter(function (x) { return x.qty >= RS_MIN_QTY && x.avg > 0 && x.change >= RS_MIN_CHANGE * 100; })
-      .sort(function (a, b) { return b.change - a.change; })),
+      .sort(function (a, b) { return (b.qty - b.expected) - (a.qty - a.expected); })),
     falling: r(rows.filter(function (x) { return x.avg >= RS_MIN_QTY && x.change !== null && x.change <= -RS_MIN_CHANGE * 100; })
-      .sort(function (a, b) { return a.change - b.change; })),
+      .sort(function (a, b) { return (a.qty - a.expected) - (b.qty - b.expected); })),
     newItems: r(rows.filter(function (x) { return x.avg === 0 && x.qty >= RS_MIN_NEW; })
       .sort(function (a, b) { return b.qty - a.qty; })),
     top: r(rows.filter(function (x) { return x.qty > 0; }).sort(function (a, b) { return b.qty - a.qty; })),
