@@ -66,29 +66,42 @@ function rrAnalyse_(reviews) {
     'Find the patterns. Count how many reviews mention each theme. Quotes must be copied exactly',
     'from a review (a few words to one sentence). Only include items actually named in the reviews.',
     'Use Australian English. Up to 4 praise themes (most mentioned first), up to 3 complaint',
-    'themes (an empty list if there are none), up to 5 items.',
+    'themes (an empty list if there are none), up to 5 items. Report with the save_findings tool.',
     '',
-    list,
-    '',
-    'Reply with JSON only, no other text:',
-    '{"summary": "<one sentence: what stands out this period>",',
-    ' "praise": [{"theme": "<short>", "count": <n>, "quote": "<exact quote>"}],',
-    ' "complaints": [{"theme": "<short>", "count": <n>, "quote": "<exact quote>"}],',
-    ' "items": [{"name": "<menu item>", "mentions": <n>, "sentiment": "positive|mixed|negative"}],',
-    ' "postIdea": "<one Instagram post idea that uses what customers love, in one sentence>"}'
+    list
   ].join('\n');
+
+  // A forced tool call returns structured input, so quotes inside review text can't break the JSON.
+  var theme = { type: 'object', properties: { theme: { type: 'string' }, count: { type: 'integer' }, quote: { type: 'string', description: 'exact words from one review' } }, required: ['theme', 'count', 'quote'] };
+  var tool = {
+    name: 'save_findings',
+    description: 'Save the patterns found in the reviews.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        summary: { type: 'string', description: 'one sentence: what stands out this period' },
+        praise: { type: 'array', items: theme },
+        complaints: { type: 'array', items: theme },
+        items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, mentions: { type: 'integer' }, sentiment: { type: 'string', enum: ['positive', 'mixed', 'negative'] } }, required: ['name', 'mentions', 'sentiment'] } },
+        postIdea: { type: 'string', description: 'one Instagram post idea that uses what customers love, in one sentence' }
+      },
+      required: ['summary', 'praise', 'complaints', 'items', 'postIdea']
+    }
+  };
 
   var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post',
     contentType: 'application/json',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: RR_MODEL, max_tokens: 1500, messages: [{ role: 'user', content: prompt }] }),
+    payload: JSON.stringify({ model: RR_MODEL, max_tokens: 2000, tools: [tool], tool_choice: { type: 'tool', name: 'save_findings' },
+      messages: [{ role: 'user', content: prompt }] }),
     muteHttpExceptions: true
   });
   if (res.getResponseCode() !== 200) throw new Error('Anthropic ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
-  var text = (JSON.parse(res.getContentText()).content || []).map(function (c) { return c.text || ''; }).join('');
-  var m = text.match(/\{[\s\S]*\}/);
-  var out = JSON.parse(m ? m[0] : text);
+  var body = JSON.parse(res.getContentText());
+  var call = (body.content || []).filter(function (c) { return c.type === 'tool_use'; })[0];
+  if (!call) throw new Error('Claude returned no findings (stop_reason ' + body.stop_reason + ').');
+  var out = call.input || {};
   return {
     summary: String(out.summary || ''),
     praise: (out.praise || []).slice(0, 4),
