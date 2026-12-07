@@ -84,7 +84,8 @@ export default function ReelsCard({ active }: { active: boolean }) {
         <p className="text-xs text-gray-500">A recipe to try, an idea for the café, something to build into TigerOS: in Instagram tap <b>Share → Copy link</b>, then paste it here. TigerOS reads the reel and writes it up so you can do it.</p>
         <form className="flex gap-2" onSubmit={e => { e.preventDefault(); save(); }}>
           <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/…" inputMode="url"
-            className="flex-1 min-w-0 rounded-xl px-3 text-sm" style={{ ...glassTileStyle, height: BUTTON_H }} />
+            // 16px stops iPhone Safari zooming the page in when the box is tapped.
+            className="flex-1 min-w-0 rounded-xl px-3" style={{ ...glassTileStyle, height: BUTTON_H, fontSize: 16 }} />
           {url
             ? <button type="submit" disabled={saving} style={{ ...glassButtonStyle, ...glassSelectedStyle }}>{saving ? 'Saving…' : 'Save'}</button>
             : <button type="button" onClick={pasteAndSave} disabled={saving} style={{ ...glassButtonStyle, ...glassSelectedStyle }}><ClipboardPaste size={13} /> Paste</button>}

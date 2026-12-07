@@ -27,6 +27,20 @@ const MAX_KEPT = 12;   // one Notion block holds ~190KB; each reel is ~5–8KB
 const ACTOR = 'apify~instagram-reel-scraper';
 const MODEL = 'claude-opus-5-5';
 const REEL_URL = /^https?:\/\/(www\.)?instagram\.com\/(reel|reels|p)\/([A-Za-z0-9_-]+)/i;
+// Instagram's "Copy link" now gives a short share link (instagram.com/share/XXXX or /share/reel/XXXX).
+const SHARE_URL = /https?:\/\/(www\.)?instagram\.com\/share\/(reel\/|p\/)?[A-Za-z0-9_-]+/i;
+const ANY_URL = /https?:\/\/(www\.)?instagram\.com\/(reel|reels|p)\/[A-Za-z0-9_-]+/i;
+
+// A share link redirects to /reel/<code>/. Follow it (Instagram answers a plain client with a
+// 302); if that fails, give Apify the share link as it is.
+async function resolveShare(url: string): Promise<string> {
+  try {
+    const r = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': 'TigerOS/1.0' }, signal: AbortSignal.timeout(8000) });
+    const m = (r.headers.get('location') || '').match(REEL_URL);
+    if (m) return `https://www.instagram.com/reel/${m[3]}/`;
+  } catch { /* fall through */ }
+  return url;
+}
 
 type Scraped = {
   owner: string; caption: string; hashtags: string[]; duration: number | null; views: number | null; likes: number | null;
@@ -199,10 +213,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true }, { status: 202 });
   }
 
-  // Accept a pasted share text too: find the instagram.com/reel/... link inside it.
-  const m = String(body.url || '').match(/https?:\/\/(www\.)?instagram\.com\/(reel|reels|p)\/[A-Za-z0-9_-]+/i);
-  if (!m || !REEL_URL.test(m[0])) return NextResponse.json({ error: 'That isn’t an Instagram reel link' }, { status: 400 });
-  const url = `https://www.instagram.com/reel/${m[0].match(REEL_URL)![3]}/`;
+  // Accept a pasted share text too: find the Instagram link inside it.
+  const text = String(body.url || '');
+  const direct = text.match(ANY_URL), share = text.match(SHARE_URL);
+  let url: string;
+  if (direct) url = `https://www.instagram.com/reel/${direct[0].match(REEL_URL)![3]}/`;
+  else if (share) url = await resolveShare(share[0].split('?')[0]);
+  else return NextResponse.json({ error: 'That isn’t an Instagram reel link' }, { status: 400 });
   const dupe = s.reels.find(r => r.url === url);
   if (dupe) return NextResponse.json({ ok: true, id: dupe.id, duplicate: true });
 
