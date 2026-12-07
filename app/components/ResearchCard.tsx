@@ -13,11 +13,11 @@ import { glassTileStyle, glassSelectedStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 import { calendarLabel, eventWhen, type CalendarData } from './CalendarCard';
 
-type Mover = { name: string; qty: number; avg: number; change: number | null; net: number };
+type Mover = { name: string; qty: number; avg: number; expected?: number; change: number | null; net: number };
 type SalesBlock = {
   updated?: string; error?: string | null; week?: { start: string; end: string };
   rising?: Mover[]; falling?: Mover[]; newItems?: Mover[]; top?: Mover[];
-  totals?: { items: number; avgItems: number };
+  totals?: { items: number; avgItems: number; weekChange?: number };
 };
 type Theme = { theme: string; count: number; quote: string };
 type ReviewsBlock = {
@@ -150,17 +150,21 @@ function Waiting({ loading, error, what }: { loading: boolean; error?: string | 
 function SalesDetail({ b, loading }: { b?: SalesBlock | null; loading: boolean }) {
   if (!b || b.error || !b.week) return <Waiting loading={loading} error={b?.error} what="SALES MOVERS" />;
   const pct = (m: Mover) => m.change == null ? '' : `${m.change > 0 ? '+' : ''}${m.change}%`;
-  const sub = (m: Mover) => `${m.qty} sold · usually ${m.avg} a week`;
+  // change is against what a week this busy would sell (see ResearchSales.js)
+  const sub = (m: Mover) => m.expected != null ? `${m.qty} sold · ${m.expected} expected for a week this busy` : `${m.qty} sold · usually ${m.avg} a week`;
   const t = b.totals;
   return (
     <>
       <Heading>Week of {dayMonth(b.week.start)} – {dayMonth(b.week.end)}</Heading>
-      {t && <p className="text-xs text-gray-500 -mt-2">{t.items} items sold, against a usual {t.avgItems} (average of the 4 weeks before).</p>}
+      {t && <p className="text-xs text-gray-500 -mt-2">
+        {t.items.toLocaleString('en-AU')} items sold, against a usual {t.avgItems.toLocaleString('en-AU')} (average of the 4 weeks before)
+        {t.weekChange != null && t.weekChange !== 0 ? ` — ${Math.abs(t.weekChange)}% ${t.weekChange < 0 ? 'quieter' : 'busier'}. Each item is compared with that.` : '.'}
+      </p>}
       {!!b.rising?.length && <><Heading>Rising</Heading>{b.rising.map(m => <Line key={m.name} left={m.name} sub={sub(m)} right={pct(m)} tone="var(--color-success)" />)}</>}
       {!!b.newItems?.length && <><Heading>New this week</Heading>{b.newItems.map(m => <Line key={m.name} left={m.name} sub={`${m.qty} sold`} right="NEW" tone="var(--color-success)" />)}</>}
       {!!b.falling?.length && <><Heading>Falling</Heading>{b.falling.map(m => <Line key={m.name} left={m.name} sub={sub(m)} right={pct(m)} tone="var(--color-danger)" />)}</>}
       {!!b.top?.length && <><Heading>Top sellers</Heading>{b.top.map(m => <Line key={m.name} left={m.name} right={`${m.qty}`} />)}</>}
-      {!b.rising?.length && !b.falling?.length && !b.newItems?.length && <p className="text-xs text-gray-500">No big movers — every item sold within 20% of its usual week.</p>}
+      {!b.rising?.length && !b.falling?.length && !b.newItems?.length && <p className="text-xs text-gray-500">No big movers — every item sold within 20% of what a week this busy would sell.</p>}
     </>
   );
 }
