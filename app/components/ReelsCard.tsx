@@ -104,7 +104,7 @@ export default function ReelsCard({ active }: { active: boolean }) {
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-semibold text-gray-800 line-clamp-2">{title}</span>
                   <span className="block text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>
-                    {[r.plan?.kind, r.scraped?.owner && '@' + r.scraped.owner, r.plan && `${r.plan.effort} · ${r.plan.timeToTry}`].filter(Boolean).join(' · ')}
+                    {[r.plan?.kind, r.scraped?.owner && '@' + r.scraped.owner].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <Pill tone={r.status === 'ready' ? 'success' : r.status === 'error' ? 'danger' : 'muted'}>{STATUS[r.status]}</Pill>
@@ -160,8 +160,7 @@ function ReelDetail({ r, onRetry, onRemove }: { r: Reel; onRetry: () => void; on
   return (
     <div className="flex flex-col gap-1.5 px-1">
       <div className="flex gap-2 flex-wrap">
-        <Pill tone="muted"><span className="inline-flex items-center gap-1">{KIND_ICON[p.kind]} {p.kind.toUpperCase()}</span></Pill>
-        <Pill tone="muted">{p.effort.toUpperCase()} · {p.timeToTry.toUpperCase()}</Pill>
+        <Pill tone="muted"><span className="inline-flex items-center gap-1">{KIND_ICON[p.kind]} {p.effort.toUpperCase()} · {p.timeToTry.toUpperCase()}</span></Pill>
       </div>
       <p className="text-sm text-gray-700">{p.summary}</p>
       {!!p.keyPoints.length && <><H>From the reel</H><ul className="text-sm text-gray-700 list-disc pl-5">{p.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul></>}
@@ -169,9 +168,10 @@ function ReelDetail({ r, onRetry, onRemove }: { r: Reel; onRetry: () => void; on
       {isRecipe && <>
         <H>Recipe{p.recipe.makes ? ` · makes ${p.recipe.makes}` : ''}</H>
         <div className="rounded-2xl p-3 flex flex-col gap-2" style={glassTileStyle}>
-          <ul className="text-sm text-gray-800 flex flex-col gap-0.5">
-            {p.recipe.ingredients.map((i, n) => <li key={n} className="flex gap-3"><span className="tabular-nums font-semibold shrink-0" style={{ minWidth: 72 }}>{i.qty}</span><span>{i.item}</span></li>)}
-          </ul>
+          {/* Fixed amount column so the ingredient names line up even when an amount is long. */}
+          <div className="text-sm text-gray-800 grid gap-x-3 gap-y-1" style={{ gridTemplateColumns: 'minmax(64px, 32%) 1fr' }}>
+            {p.recipe.ingredients.map((i, n) => <React.Fragment key={n}><span className="tabular-nums font-semibold">{i.qty}</span><span>{i.item}</span></React.Fragment>)}
+          </div>
           <ol className="text-sm text-gray-700 list-decimal pl-5 flex flex-col gap-1">{p.recipe.method.map((m, n) => <li key={n}>{m}</li>)}</ol>
           {!!p.recipe.equipment.length && <p className="text-xs text-gray-500">Equipment: {p.recipe.equipment.join(', ')}</p>}
           {!!p.recipe.tips.length && <ul className="text-xs text-gray-600 list-disc pl-5">{p.recipe.tips.map((t, n) => <li key={n}>{t}</li>)}</ul>}
