@@ -4,7 +4,7 @@
 // café, or something to build into TigerOS. TigerOS scrapes it (Apify Instagram Reel Scraper) and
 // Claude writes it up so it can be done (app/api/reels/route.ts). Add to To Do puts the first step
 // on today's list with the full write-up as its context.
-// Paste the reel's link (Instagram → Share → Copy link). While a reel is being read or planned,
+// Paste a reel's or post's link (Instagram → Share → Copy link). While a reel is being read or planned,
 // the list checks back every 10 seconds.
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -83,7 +83,7 @@ export default function ReelsCard({ active }: { active: boolean }) {
         </div>
         <p className="text-xs text-gray-500">A recipe to try, an idea for the café, something to build into TigerOS: in Instagram tap <b>Share → Copy link</b>, then paste it here. TigerOS reads the reel and writes it up so you can do it.</p>
         <form className="flex gap-2" onSubmit={e => { e.preventDefault(); save(); }}>
-          <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/…" inputMode="url"
+          <input value={url} onChange={e => setUrl(e.target.value)} placeholder="Instagram reel or post link" inputMode="url"
             // 16px stops iPhone Safari zooming the page in when the box is tapped.
             className="flex-1 min-w-0 rounded-xl px-3" style={{ ...glassTileStyle, height: BUTTON_H, fontSize: 16 }} />
           {url
@@ -147,7 +147,7 @@ function ReelDetail({ r, onRetry, onRemove }: { r: Reel; onRetry: () => void; on
       {p && <button type="button" onClick={() => addTodo(p)} disabled={todo === 'adding' || todo === 'added'} style={{ ...glassButtonStyle, ...(todo === 'added' ? {} : glassSelectedStyle) }}>
         {todo === 'added' ? <><Check size={12} /> On today’s To Do</> : todo === 'adding' ? 'Adding…' : todo === 'failed' ? 'Couldn’t add — try again' : <><ListPlus size={12} /> Add to To Do</>}
       </button>}
-      <a href={r.url} target="_blank" rel="noopener noreferrer" style={glassButtonStyle}>Open reel <ExternalLink size={12} /></a>
+      <a href={r.url} target="_blank" rel="noopener noreferrer" style={glassButtonStyle}>Open on Instagram <ExternalLink size={12} /></a>
       {r.status === 'error' && <button type="button" onClick={onRetry} style={{ ...glassButtonStyle, ...glassSelectedStyle }}><RefreshCw size={12} /> Try again</button>}
       <button type="button" onClick={onRemove} style={glassButtonStyle}><Trash2 size={12} /> Remove</button>
     </div>
