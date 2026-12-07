@@ -22,7 +22,17 @@ export type CalendarEvent = {
 };
 export type CalendarData = { events: CalendarEvent[]; lastSync: string | null; error?: string } | null;
 type DayTask = { id: string; text: string; checked?: boolean; isHeader?: boolean };
-export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean; color?: string; movable?: boolean };
+export type DayTaskRow = { id: string; text: string; checked: boolean; category: string; isEvent?: boolean; color?: string; movable?: boolean; event?: CalendarEvent };
+
+// Dragging an event out of the Calendar (month grid label, event tile, or the calendar icon on an
+// event's task) carries it as EVENT_MIME; a To Do task dropped on adds it as a subtask.
+export const EVENT_MIME = 'application/x-tigeros-event';
+export function startEventDrag(ev: React.DragEvent, e: CalendarEvent) {
+  const data: AddedEvent = { title: e.title, date: e.date, allDay: Boolean(e.allDay) || !e.start, start: e.start, end: e.end };
+  ev.dataTransfer.setData(EVENT_MIME, JSON.stringify(data));
+  ev.dataTransfer.setData('text/plain', e.id);
+  ev.dataTransfer.effectAllowed = 'copyMove';
+}
 export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, checked: boolean) => void; onDelete: (id: string) => void; onMove: (id: string) => void }) => React.ReactNode;
 
 // Events that can be moved (drag on the month grid, or tap the calendar icon → "Move to"):
@@ -378,9 +388,9 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
             // A div, not a <button>: Safari and Firefox won't start a drag from inside a button.
             <div key={i} role="button" tabIndex={0} onClick={() => onPick(date)}
               onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onPick(date); } }}
-              onDragOver={ev => { if (!dragging) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; if (dropOn !== date) setDropOn(date); }}
+              onDragOver={ev => { if (!dragging || !movable(dragging)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; if (dropOn !== date) setDropOn(date); }}
               onDragLeave={() => setDropOn(d => (d === date ? null : d))}
-              onDrop={ev => { ev.preventDefault(); const e = dragging; setDragging(null); setDropOn(null); if (e && e.date !== date) onMove(e, date); }} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
+              onDrop={ev => { ev.preventDefault(); const e = dragging; setDragging(null); setDropOn(null); if (e && movable(e) && e.date !== date) onMove(e, date); }} aria-label={`${longDate(date)}${evs.length ? `, ${evs.length} event${evs.length > 1 ? 's' : ''}` : ''}`}
               className="rounded-xl flex flex-col items-center @sm:items-stretch gap-0.5 px-0.5 py-1 overflow-hidden text-left cursor-pointer"
               style={{ ...PANEL, ...(busy.has(date) ? { background: BUSY_BG } : {}), minHeight: '56px', opacity: past && !isSel ? 0.6 : 1, ...(isSel || dropOn === date ? glassSelectedStyle : {}) }}>
               <span className="text-xs tabular-nums font-semibold rounded-full flex items-center justify-center self-center @sm:self-start @sm:ml-1"
@@ -392,10 +402,10 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
               <span className="hidden @sm:flex flex-col gap-0.5 w-full">
                 {evs.slice(0, 2).map((e, j) => (
                   <span key={j} className="block text-[9px] leading-tight truncate rounded px-1 uppercase"
-                    draggable={movable(e)} title={movable(e) ? 'Drag to another day to move it' : undefined}
-                    onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', e.id); setDragging(e); }}
+                    draggable title={movable(e) ? 'Drag to another day to move it, or onto a To Do task to add it as a subtask' : 'Drag onto a To Do task to add it as a subtask'}
+                    onDragStart={ev => { ev.stopPropagation(); startEventDrag(ev, e); setDragging(e); }}
                     onDragEnd={() => { setDragging(null); setDropOn(null); }}
-                    style={{ background: 'var(--tint-neutral)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}`, cursor: movable(e) ? 'grab' : undefined, opacity: dragging === e ? 0.4 : 1 }}>
+                    style={{ background: 'var(--tint-neutral)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}`, cursor: 'grab', opacity: dragging === e ? 0.4 : 1 }}>
                     {(e.allDay ? '' : clock(e.start) + ' ') + e.title.toUpperCase()}
                   </span>
                 ))}
@@ -460,7 +470,7 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
   // An event whose To Do task is listed shows once — as that task, with the calendar icon,
   // at the top in time order. It can't be ticked: it crosses itself off after it's over.
   const eventByTask = new Map(events.filter(e => e.taskId).map(e => [e.taskId!, e]));
-  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.movable = canMove(e); r.category = eventWhen(e); r.color = colours.get(e.calendar || ''); r.checked = r.checked || eventOver(e, nowMs); } }
+  for (const r of rows) { const e = eventByTask.get(r.id); if (e) { r.isEvent = true; r.event = e; r.movable = canMove(e); r.category = eventWhen(e); r.color = colours.get(e.calendar || ''); r.checked = r.checked || eventOver(e, nowMs); } }
   const rank = (r: DayTaskRow) => (r.checked ? 2 : r.isEvent ? 0 : 1);
   rows.sort((a, b) => rank(a) - rank(b) || (a.isEvent && b.isEvent ? eventOrder(eventByTask.get(a.id)!, eventByTask.get(b.id)!) : 0));
   const listed = new Set(rows.map(r => r.id));
@@ -484,7 +494,8 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
       )}
 
       {eventTiles.map(e => (
-        <div key={e.id + e.date} className="rounded-2xl flex items-center gap-3 px-3" style={TILE}>
+        <div key={e.id + e.date} className="rounded-2xl flex items-center gap-3 px-3" style={{ ...TILE, cursor: 'grab' }}
+          draggable onDragStart={ev => startEventDrag(ev, e)} title="Drag onto a To Do task to add it as a subtask">
           {canMove(e) ? (
             <button onClick={() => setMoving(e)} aria-label="Move to another day" title="Move to another day" className="shrink-0 p-1 -m-1">
               <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block', color: colours.get(e.calendar || '') || 'var(--color-ink-label)' }} />

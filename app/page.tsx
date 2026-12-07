@@ -22,7 +22,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import type { RosterCheckData } from './components/RosterCheckCard'; // Roster Check now lives in the Calendar widget (roster mode)
-import CalendarCard, { EventForm, type AddedEvent, eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
+import CalendarCard, { EventForm, EVENT_MIME, startEventDrag, type AddedEvent, eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -266,12 +266,132 @@ function LauncherTile({ icon, title, subtitle, badgeText, alert, active, onClick
   );
 }
 
+// Widgets open over the dashboard. Desktop (mouse, 768px+): a floating window — drag it by
+// its top bar, resize from the bottom-right corner, no dimmed backdrop, so the Daily To Do
+// and Week Ahead stay usable underneath (e.g. drag a Calendar event onto a To Do task).
+// Where it sits and its size are remembered. Phones: the slide-up sheet below.
+function BottomSheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+  const isDesktop = useSyncExternalStore(
+    (cb) => { const mq = window.matchMedia(DESKTOP_MQ); mq.addEventListener('change', cb); return () => mq.removeEventListener('change', cb); },
+    () => window.matchMedia(DESKTOP_MQ).matches,
+    () => false,
+  );
+  return isDesktop
+    ? <FloatingWindow open={open} onClose={onClose}>{children}</FloatingWindow>
+    : <MobileSheet open={open} onClose={onClose}>{children}</MobileSheet>;
+}
+
+const DESKTOP_MQ = '(hover: hover) and (pointer: fine) and (min-width: 768px)';
+const WINDOW_KEY = 'tigeros_window_v1';
+type WinBox = { x: number; y: number; w: number; h: number };
+const WIN_MIN_W = 420, WIN_MIN_H = 320, WIN_BAR = 44;
+
+function clampBox(b: WinBox): WinBox {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = Math.min(Math.max(b.w, WIN_MIN_W), vw - 16);
+  const h = Math.min(Math.max(b.h, WIN_MIN_H), vh - 16);
+  // Keep the top bar reachable: at least 120px of it on screen, never above the top.
+  return { w, h, x: Math.min(Math.max(b.x, 120 - w), vw - 120), y: Math.min(Math.max(b.y, 8), vh - WIN_BAR) };
+}
+function defaultBox(): WinBox {
+  const w = Math.min(720, window.innerWidth - 48), h = Math.min(Math.round(window.innerHeight * 0.8), 860);
+  return { w, h, x: window.innerWidth - w - 24, y: 72 };   // right-hand side, clear of the To Do
+}
+
+function FloatingWindow({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+  const [box, setBox] = useState<WinBox | null>(null);
+  const boxRef = useRef<WinBox | null>(null);
+  const winRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const [moving, setMoving] = useState(false);
+
+  const save = (b: WinBox) => { boxRef.current = b; try { localStorage.setItem(WINDOW_KEY, JSON.stringify(b)); } catch { /* private mode */ } };
+
+  // First open: the remembered spot (or the default), fitted to this screen.
+  useEffect(() => {
+    if (!open || boxRef.current) return;
+    let b: WinBox = defaultBox();
+    try { const raw = localStorage.getItem(WINDOW_KEY); if (raw) b = { ...b, ...JSON.parse(raw) }; } catch { /* ignore */ }
+    b = clampBox(b);
+    boxRef.current = b;
+    const t = setTimeout(() => setBox(b), 0);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  // Escape closes; a smaller window (or screen) pulls it back on screen.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onResize = () => { if (boxRef.current) { const b = clampBox(boxRef.current); boxRef.current = b; setBox(b); } };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize); };
+  }, [open, onClose]);
+
+  // Corner resize (CSS resize: both) → remember the new size.
+  useEffect(() => {
+    const el = winRef.current;
+    if (!el || !open) return;
+    const ro = new ResizeObserver(() => {
+      const b = boxRef.current;
+      if (!b) return;
+      const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
+      if (w !== b.w || h !== b.h) save({ ...b, w, h });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, box]);
+
+  const onBarDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    const b = boxRef.current; if (!b) return;
+    drag.current = { dx: e.clientX - b.x, dy: e.clientY - b.y };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setMoving(true);
+  };
+  const onBarMove = (e: React.PointerEvent) => {
+    const d = drag.current, b = boxRef.current; if (!d || !b) return;
+    const nb = clampBox({ ...b, x: e.clientX - d.dx, y: e.clientY - d.dy });
+    boxRef.current = nb; setBox(nb);
+  };
+  const onBarUp = () => { if (!drag.current) return; drag.current = null; setMoving(false); if (boxRef.current) save(boxRef.current); };
+
+  const b = box;
+  return (
+    <div ref={winRef} role="dialog" aria-modal="false"
+      style={{
+        position: 'fixed', zIndex: 50,
+        left: b ? b.x : 0, top: b ? b.y : 0, width: b ? b.w : 720, height: b ? b.h : 600,
+        minWidth: WIN_MIN_W, minHeight: WIN_MIN_H, resize: 'both', overflow: 'hidden',
+        display: 'flex', flexDirection: 'column',
+        visibility: open && b ? 'visible' : 'hidden',
+        opacity: open && b ? 1 : 0, transform: open ? 'scale(1)' : 'scale(0.97)',
+        transition: moving ? 'none' : 'opacity 0.18s ease, transform 0.18s ease',
+        pointerEvents: open ? 'auto' : 'none',
+        background: 'var(--sheet-fill)',
+        backdropFilter: 'blur(24px) saturate(180%)', WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+        borderRadius: '24px', boxShadow: 'var(--shadow-float)', border: '1px solid var(--line-light)',
+      }}>
+      {/* Top bar — drag to move */}
+      <div onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}
+        title="Drag to move" className="flex items-center justify-center shrink-0 relative select-none"
+        style={{ height: WIN_BAR, cursor: moving ? 'grabbing' : 'grab', touchAction: 'none' }}>
+        <div style={{ width: '40px', height: '5px', borderRadius: '999px', background: 'var(--tint-neutral-strong)' }} />
+        <button onClick={onClose} aria-label="Close" style={{ position: 'absolute', top: '8px', right: '12px', width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-ink-label)', background: 'var(--tint-neutral)', borderRadius: '999px', border: 'none', cursor: 'pointer', padding: 0 }}><X size={16} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+      </div>
+      <div className="no-scrollbar" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 20px 20px' }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 // Bottom sheet — secondary widgets open as a sheet that slides up over the
 // dashboard. The two pinned widgets (Daily To Do, Week Ahead) and the launcher
 // dock stay put underneath behind a scrim. Close by: swiping the handle down,
 // tapping the scrim, the ✕, or the card's ▲. Content scrolls inside the sheet so
 // the dashboard never reflows. One sheet at a time (toggleWidget is single-open).
-function BottomSheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+function MobileSheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const startY = useRef(0);
@@ -448,13 +568,15 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
   );
 }
 
-function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent, eventColor, onEventMove }: {
+function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent, eventColor, onEventMove, dragEvent, onEventDrop }: {
   id: string; text: string; checked: boolean;
   // A Google Calendar event's task: shows the calendar icon instead of the checkbox
   // (same as the Calendar widget). Not tickable — it crosses itself off once the event is over.
   isEvent?: boolean;
   eventColor?: string; // that calendar's colour (Calendar widget legend)
   onEventMove?: () => void; // Calendar widget: tapping the calendar icon opens "Move to" 
+  dragEvent?: CalendarEvent; // the event behind this task: its calendar icon can be dragged onto another task
+  onEventDrop?: (e: AddedEvent) => void; // a Calendar event dropped on this task → add it as a subtask
   onChange: (id: string, checked: boolean) => void;
   onDelete?: (id: string) => void;
   onDelegate?: () => void;
@@ -680,6 +802,29 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
     }
   };
 
+  // A Calendar event dragged over this task (desktop): highlight, and add it as a subtask on drop.
+  const [eventOver, setEventOver] = useState(false);
+  const acceptsEvent = (ev: React.DragEvent) => Boolean(onEventDrop) && !checked && ev.dataTransfer.types.includes(EVENT_MIME);
+  const dropHandlers = onEventDrop ? {
+    onDragOver: (ev: React.DragEvent) => { if (!acceptsEvent(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; if (!eventOver) setEventOver(true); },
+    onDragLeave: (ev: React.DragEvent) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node)) setEventOver(false); },
+    onDrop: (ev: React.DragEvent) => {
+      setEventOver(false);
+      if (!acceptsEvent(ev)) return;
+      ev.preventDefault();
+      try { onEventDrop!(JSON.parse(ev.dataTransfer.getData(EVENT_MIME)) as AddedEvent); } catch { /* not an event */ }
+    },
+  } : {};
+  // The calendar icon on an event's task is a drag handle; keep the swipe / reorder from starting.
+  const iconDrag = dragEvent ? {
+    draggable: true,
+    title: 'Drag onto a To Do task to add it as a subtask',
+    onDragStart: (ev: React.DragEvent) => { ev.stopPropagation(); startEventDrag(ev, dragEvent); },
+    onMouseDown: (ev: React.MouseEvent) => ev.stopPropagation(),
+    onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(),
+    style: { cursor: 'grab' } as React.CSSProperties,
+  } : {};
+
   if (dismissed) return null;
 
   const absOffset = Math.abs(swipeOffset);
@@ -690,6 +835,7 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
 
   return (
     <div ref={containerRef} className="relative overflow-hidden rounded-2xl"
+      {...dropHandlers}
       onMouseDown={handleMouseDown}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -701,6 +847,7 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
           : highlight
           ? glassSelectedStyle
           : glassTileStyle),
+        ...(eventOver ? { ...glassSelectedStyle, boxShadow: 'var(--glass-shadow), var(--glass-ring)' } : {}),
       }}
     >
       {/* Right swipe reveal — tomorrow */}
@@ -753,13 +900,15 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         onClick={() => { if (!didSwipeRef.current) { onRowClick?.(); } didSwipeRef.current = false; }}
       >
         {isEvent && onEventMove ? (
-          <button type="button" onClick={e => { e.stopPropagation(); onEventMove(); }} aria-label="Move to another day" title="Move to another day"
-            className="shrink-0 w-4 h-4 flex items-center justify-center p-0" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
+          <button type="button" onClick={e => { e.stopPropagation(); onEventMove(); }} aria-label="Move to another day" title={dragEvent ? 'Tap to move to another day · drag onto a To Do task to add it as a subtask' : 'Move to another day'}
+            {...(dragEvent ? { draggable: true, onDragStart: iconDrag.onDragStart, onMouseDown: iconDrag.onMouseDown, onPointerDown: iconDrag.onPointerDown } : {})}
+            className="shrink-0 w-4 h-4 flex items-center justify-center p-0" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1, ...(dragEvent ? { cursor: 'grab' } : {}) }}>
             <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
           </button>
         ) : isEvent ? (
-          <div aria-label={checked ? 'Calendar event — over' : 'Calendar event'} title="Crosses itself off half an hour after it ends"
-            className="shrink-0 w-4 h-4 flex items-center justify-center" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1 }}>
+          <div aria-label={checked ? 'Calendar event — over' : 'Calendar event'} title={dragEvent ? 'Drag onto a To Do task to add it as a subtask' : 'Crosses itself off half an hour after it ends'}
+            {...(dragEvent ? { draggable: true, onDragStart: iconDrag.onDragStart, onMouseDown: iconDrag.onMouseDown, onPointerDown: iconDrag.onPointerDown } : {})}
+            className="shrink-0 w-4 h-4 flex items-center justify-center" style={{ marginTop: '2px', color: eventColor || 'var(--color-ink-label)', opacity: checked ? 0.5 : 1, ...(dragEvent ? { cursor: 'grab' } : {}) }}>
             <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
           </div>
         ) : (
@@ -3393,6 +3542,14 @@ export default function Home() {
                 // today/selected row) so they stand out from the rest of the list.
                 highlight: task.isSticky,
                 isEvent: calendarTaskEvents.has(task.id),
+                dragEvent: calendarTaskEvents.get(task.id),
+                // Drop a Calendar event here → it becomes a subtask (open the task so it shows).
+                onEventDrop: calendarTaskEvents.has(task.id) ? undefined : (ev: AddedEvent) => {
+                  const text = eventSubtaskText(ev);
+                  if (task.projectId) handleAddSubtaskToPinned(task.projectId, text);
+                  else handleAddSubtaskToTask(task.id, text, task.isRecurring && !task.isSticky ? (selectedDate ?? todayStr) : undefined);
+                  setExpandedPins(prev => new Set(prev).add(task.id));
+                },
                 eventColor: calendarColourMap.get(calendarTaskEvents.get(task.id)?.calendar || ''),
                 // Pinned tasks with a linked Projects DB page ("ongoing projects") show
                 // a done/total badge; the checklist itself renders as sibling tiles
@@ -3559,7 +3716,7 @@ export default function Home() {
         </div>{/* end stable grid */}
         </DndContext>
 
-        {/* ── Widget panels — open one at a time in a bottom sheet over the dashboard ── */}
+        {/* ── Widget panels — one at a time: a movable window on desktop, a bottom sheet on phones ── */}
         <BottomSheet open={openWidgets.size > 0} onClose={closeWidgets}>
         <div className="flex flex-col gap-4">
 
@@ -3652,7 +3809,7 @@ export default function Home() {
             <Card bare icon={<WidgetIcon name="calendar" chip={28} glyph={17} />} title="Calendar" onCollapse={() => toggleWidget('calendar')}>
               <CalendarCard data={calendar} today={todayStr} checked={serverState} rosterCheck={rosterCheck} onEventsChanged={reloadCalendar} onDeleteEvent={deleteCalendarEvent} onMoveEvent={moveCalendarEvent}
                 renderTask={(t, a) => (
-                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent} eventColor={t.color}
+                  <CheckItem id={t.id} text={t.text} rawText={t.text} checked={t.checked} label={t.category || undefined} isEvent={t.isEvent} eventColor={t.color} dragEvent={t.event}
                     onEventMove={t.movable ? () => a.onMove(t.id) : undefined}
                     onChange={a.onChange} onDelete={t.id.startsWith('pending-') ? undefined : a.onDelete} />
                 )}
