@@ -1153,23 +1153,24 @@ function Popover({ anchor, title, onClose, children }: { anchor: HTMLElement; ti
 function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdded, onSelectDay, onDrop, onDragOver, onDragLeave, isDragOver }: {
   shift: Shift; isToday: boolean; isHighlighted: boolean; taskCount: number;
   onAdd: (date: string, text: string, recurrence: string) => void;
-  onEventAdded?: () => void; // the calendar icon → "+ ADD EVENT" pop-up for that day (Google Calendar)
+  onEventAdded?: () => void; // lets the + pop-up add an event to Google Calendar as well as a task
   onSelectDay: (date: string) => void;
   onDrop?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragOver?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragLeave?: () => void;
   isDragOver?: boolean;
 }) {
-  // + → "add task" pop-up; calendar icon → "add event" pop-up. Both open next to the button.
+  // + → one pop-up next to the button: TASK (default) or EVENT, switched at the top.
   const [popup, setPopup] = useState<{ kind: 'task' | 'event'; anchor: HTMLElement } | null>(null);
   const [taskText, setTaskText] = useState('');
   const [recurrence, setRecurrence] = useState<string>('once');
   const close = () => { setPopup(null); setTaskText(''); setRecurrence('once'); };
-  const toggle = (kind: 'task' | 'event') => (e: React.MouseEvent<HTMLButtonElement>) => {
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     const anchor = e.currentTarget;
-    setPopup(p => (p?.kind === kind ? null : { kind, anchor }));
+    setPopup(p => (p ? null : { kind: 'task', anchor }));
   };
+  const setKind = (kind: 'task' | 'event') => setPopup(p => (p ? { ...p, kind } : p));
   const submit = () => {
     if (!taskText.trim()) return;
     onAdd(shift.date, taskText.trim().toUpperCase(), recurrence);
@@ -1200,36 +1201,41 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdd
         <div className="flex items-center gap-2">
           <span className={`text-sm font-medium uppercase ${shift.working ? 'text-gray-500' : 'text-gray-300'}`}>{shift.working ? `${shift.start} – ${shift.end}` : 'Not working'}</span>
           <button onClick={() => onSelectDay(shift.date)} className="flex items-center justify-center rounded-full font-bold transition-all hover:scale-110" style={{ width: '22px', height: '22px', background: taskCount > 0 ? 'var(--color-brand-peach)' : 'var(--tint-neutral)', color: taskCount > 0 ? 'var(--color-ink-strong)' : 'var(--color-ink-muted)', flexShrink: 0, fontSize: '11px' }} title={`${taskCount} task${taskCount !== 1 ? 's' : ''}`}>{taskCount}</button>
-          {onEventAdded && (
-            <button onClick={toggle('event')} aria-label="Add event" title="Add an event to Google Calendar"
-              className="transition-colors text-gray-300 hover:text-gray-400" style={popup?.kind === 'event' ? { color: 'var(--color-ink-label)' } : undefined}>
-              <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-            </button>
-          )}
-          <button onClick={toggle('task')} className="transition-colors text-xl leading-none font-light text-gray-300 hover:text-gray-400"
-            style={popup?.kind === 'task' ? { color: 'var(--color-ink-label)' } : undefined} aria-label="Add task" title="Add a task">+</button>
+          <button onClick={toggle} className="transition-colors text-xl leading-none font-light text-gray-300 hover:text-gray-400"
+            style={popup ? { color: 'var(--color-ink-label)' } : undefined} aria-label="Add a task or event" title="Add a task or event">+</button>
         </div>
       </div>
 
-      {popup?.kind === 'task' && (
-        <Popover anchor={popup.anchor} title={`ADD TASK · ${dayName}`} onClose={close}>
+      {popup && (
+        <Popover anchor={popup.anchor} title={`ADD ${popup.kind === 'task' ? 'TASK' : 'EVENT'} · ${dayName}`} onClose={close}>
           <div className="flex flex-col gap-2">
-            <input autoFocus value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); }} placeholder="NEW TASK" aria-label="New task"
-              className={`w-full ${FIELD_CLS}`} style={FIELD_STYLE} />
-            <div className="flex items-center gap-2 flex-wrap">
-              {RECURRENCE_OPTIONS.map(opt => (
-                <button key={opt.value} onClick={() => setRecurrence(opt.value)} style={btnChip(recurrence === opt.value)}>{opt.label}</button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <button onClick={submit} disabled={!taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>ADD TASK</button>
-            </div>
+            {onEventAdded && (
+              <div className="flex items-center gap-2" role="tablist" aria-label="Add a task or an event">
+                <button role="tab" aria-selected={popup.kind === 'task'} onClick={() => setKind('task')} style={btnChip(popup.kind === 'task')}>
+                  <Check size={13} strokeWidth={2.25} aria-hidden /> TASK
+                </button>
+                <button role="tab" aria-selected={popup.kind === 'event'} onClick={() => setKind('event')} style={btnChip(popup.kind === 'event')}>
+                  <CalendarClock size={13} strokeWidth={2.25} aria-hidden /> EVENT
+                </button>
+              </div>
+            )}
+            {popup.kind === 'task' ? (
+              <>
+                <input autoFocus value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); }} placeholder="NEW TASK" aria-label="New task"
+                  className={`w-full ${FIELD_CLS}`} style={FIELD_STYLE} />
+                <div className="flex items-center gap-2 flex-wrap">
+                  {RECURRENCE_OPTIONS.map(opt => (
+                    <button key={opt.value} onClick={() => setRecurrence(opt.value)} style={btnChip(recurrence === opt.value)}>{opt.label}</button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button onClick={submit} disabled={!taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>ADD TASK</button>
+                </div>
+              </>
+            ) : onEventAdded && (
+              <EventForm bare date={shift.date} onCancel={close} onAdded={() => { close(); onEventAdded(); }} />
+            )}
           </div>
-        </Popover>
-      )}
-      {popup?.kind === 'event' && onEventAdded && (
-        <Popover anchor={popup.anchor} title={`ADD EVENT · ${dayName}`} onClose={close}>
-          <EventForm bare date={shift.date} onCancel={close} onAdded={() => { close(); onEventAdded(); }} />
         </Popover>
       )}
     </div>
