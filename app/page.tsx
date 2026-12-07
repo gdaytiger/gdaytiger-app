@@ -1090,9 +1090,10 @@ const RECURRENCE_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
 ] as const;
 
-function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDay, onDrop, onDragOver, onDragLeave, isDragOver }: {
+function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdded, onSelectDay, onDrop, onDragOver, onDragLeave, isDragOver }: {
   shift: Shift; isToday: boolean; isHighlighted: boolean; taskCount: number;
   onAdd: (date: string, text: string, recurrence: string) => void;
+  onEventAdded?: () => void; // the calendar icon → "+ ADD EVENT" form for that day (Google Calendar)
   onSelectDay: (date: string) => void;
   onDrop?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragOver?: (e: React.DragEvent<HTMLDivElement>) => void;
@@ -1100,6 +1101,7 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDa
   isDragOver?: boolean;
 }) {
   const [isAdding, setIsAdding] = useState(false);
+  const [addingEvent, setAddingEvent] = useState(false);
   const [taskText, setTaskText] = useState('');
   const [recurrence, setRecurrence] = useState<string>('once');
   const [saving] = useState(false);
@@ -1119,6 +1121,7 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDa
       : { ...glassTileStyle };
 
   return (
+    <div className="space-y-2">
     <div
       className={`relative overflow-hidden rounded-2xl transition-all ${isDragOver ? 'border' : isHighlighted ? 'border' : ''}`}
       style={{ minHeight: isAdding ? '104px' : '62px', ...baseStyle }}
@@ -1135,7 +1138,13 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDa
         <div className="flex items-center gap-2">
           <span className={`text-sm font-medium uppercase ${shift.working ? 'text-gray-500' : 'text-gray-300'}`}>{shift.working ? `${shift.start} – ${shift.end}` : 'Not working'}</span>
           <button onClick={() => onSelectDay(shift.date)} className="flex items-center justify-center rounded-full font-bold transition-all hover:scale-110" style={{ width: '22px', height: '22px', background: taskCount > 0 ? 'var(--color-brand-peach)' : 'var(--tint-neutral)', color: taskCount > 0 ? 'var(--color-ink-strong)' : 'var(--color-ink-muted)', flexShrink: 0, fontSize: '11px' }} title={`${taskCount} task${taskCount !== 1 ? 's' : ''}`}>{taskCount}</button>
-          <button onClick={openInput} className="transition-colors text-xl leading-none font-light text-gray-300 hover:text-gray-400" aria-label="Add task">+</button>
+          {onEventAdded && (
+            <button onClick={e => { e.stopPropagation(); setIsAdding(false); setAddingEvent(v => !v); }} aria-label="Add event" title="Add an event to Google Calendar"
+              className="transition-colors text-gray-300 hover:text-gray-400" style={addingEvent ? { color: 'var(--color-ink-label)' } : undefined}>
+              <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+            </button>
+          )}
+          <button onClick={e => { setAddingEvent(false); openInput(e); }} className="transition-colors text-xl leading-none font-light text-gray-300 hover:text-gray-400" aria-label="Add task">+</button>
         </div>
       </div>
       <div className="absolute inset-0 flex flex-col justify-center gap-2 py-2 px-3 transition-transform duration-300 ease-in-out" style={{ transform: isAdding ? 'translateX(0)' : 'translateX(100%)' }}>
@@ -1157,6 +1166,11 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onSelectDa
           ))}
         </div>
       </div>
+    </div>
+    {addingEvent && onEventAdded && (
+      <EventForm date={shift.date} onCancel={() => setAddingEvent(false)}
+        onAdded={() => { setAddingEvent(false); onEventAdded(); }} />
+    )}
     </div>
   );
 }
@@ -3683,7 +3697,7 @@ export default function Home() {
               shifts.map(shift => (
                 <DroppableDay key={shift.date} date={shift.date}>
                   {(isOver) => (
-                    <RosterRow shift={shift} isToday={shift.date === todayStr} isHighlighted={selectedDate ? shift.date === selectedDate : shift.date === todayStr} taskCount={dayBadgeCount(shift.date)} onAdd={handleAddTask} onSelectDay={handleSelectDay}
+                    <RosterRow shift={shift} isToday={shift.date === todayStr} isHighlighted={selectedDate ? shift.date === selectedDate : shift.date === todayStr} taskCount={dayBadgeCount(shift.date)} onAdd={handleAddTask} onEventAdded={() => { reloadCalendar(); refreshAfterMutation({ dashboard: true }); }} onSelectDay={handleSelectDay}
                       isDragOver={isOver}
                     />
                   )}
