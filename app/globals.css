@@ -11,8 +11,6 @@
   /* Brand */
   --color-brand-peach: #fbcdad;       /* primary accent: chips, highlights, rings */
   --color-brand-peach-soft: #fed7aa;  /* softer peach: badge fills */
-  --color-brand-bark: #7c2d12;        /* dark brown: text on peach */
-  --color-brand-bark-soft: #7c4a2d;   /* muted brown text */
 
   /* Status */
   --color-danger: #dc2626;            /* price up / alerts / delete */

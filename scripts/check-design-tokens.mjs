@@ -21,7 +21,7 @@ const ROOT = 'app';
 const EXEMPT = new Set(['theme.ts', 'globals.css']); // token definitions live here
 
 // Hex forms of the tokenised brand palette — must be referenced via tokens.
-const BRAND_HEX = /#(fbcdad|fed7aa|7c2d12|7c4a2d|dc2626|7f1d1d|16a34a|d97706|6b7280|9ca3af)\b/i;
+const BRAND_HEX = /#(fbcdad|fed7aa|dc2626|7f1d1d|16a34a|d97706|6b7280|9ca3af)\b/i;
 // The frosted-glass inset highlight — signature of an inline glass recipe.
 const GLASS_SHADOW = /inset 0 1px 0 rgba\(255, ?255, ?255, ?0\.(8|6)\)/;
 // Any raw colour in a component file.
