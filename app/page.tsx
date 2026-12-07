@@ -787,12 +787,12 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
               />
             ) : (() => {
               if (onTextLink && !checked) {
-                return <button type="button" className="font-semibold underline underline-offset-2 text-left max-w-full truncate align-bottom" style={{ color: 'var(--color-ink-label)' }} title="Open in Costings" onClick={e => { e.stopPropagation(); onTextLink(); }}>{text.toUpperCase()}</button>;
+                return <button type="button" className="font-semibold underline underline-offset-2 text-left max-w-full truncate align-bottom text-gray-800" title="Open in Costings" onClick={e => { e.stopPropagation(); onTextLink(); }}>{text.toUpperCase()}</button>;
               }
               const supplierUrl = SUPPLIER_LINKS[text.toLowerCase()];
               if (supplierUrl && !checked) {
                 const internal = supplierUrl.startsWith('/');
-                return <a href={supplierUrl} {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })} className="font-semibold underline underline-offset-2" style={{ color: 'var(--color-ink-label)' }} onClick={e => e.stopPropagation()}>{text.toUpperCase()}</a>;
+                return <a href={supplierUrl} {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })} className="font-semibold underline underline-offset-2 text-gray-800" onClick={e => e.stopPropagation()}>{text.toUpperCase()}</a>;
               }
               return <span onClick={onRename ? handleTextTap : undefined} className={`transition-colors font-semibold ${checked ? 'line-through text-gray-400' : 'text-gray-800'} ${onRename ? 'cursor-text' : ''}`}>{text.toUpperCase()}</span>;
             })()}
