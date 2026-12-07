@@ -3,21 +3,23 @@ import Anthropic from '@anthropic-ai/sdk';
 import { requireSession } from '@/app/lib/auth';
 import { readOsBlock, writeOsBlock } from '@/app/lib/osBlocks';
 
-// Socials → Reels: save an Instagram reel and turn it into a build plan for G'Day Tiger.
+// Socials → Reels: save an Instagram reel and turn WHAT IT SHOWS into something to act on —
+// a recipe to try, an idea to improve the café, or a feature to build into TigerOS.
 //
 //   POST { url }        — save a reel link. Answers at once; then, after the response:
 //                         1. Apify "Instagram Reel Scraper" (apify~instagram-reel-scraper) reads the
 //                            reel: caption, hashtags, audio, length, views/likes, latest comments,
 //                            thumbnail, and a transcript of what's said (includeTranscript).
-//                         2. Claude (claude-opus-5-5, structured outputs) looks at the thumbnail
-//                            and all of that, and writes a shot-by-shot plan to recreate the idea
-//                            at the café.
+//                         2. Claude (claude-opus-5-5, structured outputs) works out what the reel is
+//                            about (Recipe / Café idea / TigerOS idea / Other) and writes it up so it
+//                            can be done: full recipe + how it fits our menu, a step-by-step plan,
+//                            what's needed, and for TigerOS ideas a request to paste into Claude Code.
 //   POST { id, retry }  — run a failed one again.
 //   DELETE ?id=         — remove one.
 //   GET                 — the saved reels, newest first.
 // Stored in the `reel_plans` OS block (last MAX_KEPT, text trimmed so the block stays under Notion's size cap). Needs APIFY_TOKEN and ANTHROPIC_API_KEY.
-// Claude can't watch the video: the plan comes from the transcript, thumbnail, caption, audio
-// and comments, so on-screen action it can't see is inferred and marked as such.
+// Claude can't watch the video: it works from the transcript, thumbnail, caption and comments,
+// and lists anything it had to guess (e.g. quantities the reel didn't say) in "gaps".
 
 export const maxDuration = 300;
 
@@ -30,11 +32,11 @@ type Scraped = {
   owner: string; caption: string; hashtags: string[]; duration: number | null; views: number | null; likes: number | null;
   comments: number | null; audio: string; originalAudio: boolean; transcript: string; topComments: string[]; thumb: string; posted: string;
 };
-type Shot = { n: number; seconds: string; shot: string; onScreenText: string; notes: string };
 type Plan = {
-  summary: string; whyItWorks: string; hook: string; format: string; length: string; audio: string;
-  shots: Shot[]; voiceover: string; caption: string; hashtags: string[]; menuItems: string[];
-  props: string[]; difficulty: 'Easy' | 'Medium' | 'Hard'; timeToMake: string; assumptions: string;
+  kind: 'Recipe' | 'Café idea' | 'TigerOS idea' | 'Other'; title: string; summary: string; keyPoints: string[];
+  recipe: { makes: string; ingredients: { item: string; qty: string }[]; method: string[]; equipment: string[]; tips: string[] };
+  forUs: string; steps: { step: string; detail: string }[]; needs: string[];
+  tigerosRequest: string; effort: 'Easy' | 'Medium' | 'Hard'; timeToTry: string; todo: string; gaps: string;
 };
 type Reel = {
   id: string; url: string; added: string; status: 'scraping' | 'planning' | 'ready' | 'error';
@@ -86,27 +88,29 @@ async function scrape(url: string): Promise<Scraped> {
 
 // ─── 2. Claude build plan ──────────────────────────────────────────────────────
 const S = { type: 'string' } as const;
+const SA = { type: 'array', items: { type: 'string' } } as const;
 const PLAN_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['summary', 'whyItWorks', 'hook', 'format', 'length', 'audio', 'shots', 'voiceover', 'caption', 'hashtags', 'menuItems', 'props', 'difficulty', 'timeToMake', 'assumptions'],
+  required: ['kind', 'title', 'summary', 'keyPoints', 'recipe', 'forUs', 'steps', 'needs', 'tigerosRequest', 'effort', 'timeToTry', 'todo', 'gaps'],
   properties: {
-    summary: { type: 'string', description: 'what the original reel is, in one or two sentences' },
-    whyItWorks: { type: 'string', description: 'why it performs: the mechanic, not praise' },
-    hook: { type: 'string', description: 'our first 1–3 seconds: exactly what is on screen and said' },
-    format: S, length: { type: 'string', description: 'target length, e.g. 12–15s' },
-    audio: { type: 'string', description: 'which audio to use (the original trending track by name, or voiceover) and how to find it in Instagram' },
-    shots: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', 'seconds', 'shot', 'onScreenText', 'notes'],
-      properties: { n: { type: 'integer' }, seconds: { type: 'string', description: 'e.g. 0–2s' },
-        shot: { type: 'string', description: 'what to film, framing and movement' },
-        onScreenText: { type: 'string', description: 'text overlay, or empty' }, notes: S } } },
-    voiceover: { type: 'string', description: 'script to say, or empty if none' },
-    caption: { type: 'string', description: 'ready-to-post caption, Australian English, at most 2 emoji' },
-    hashtags: { type: 'array', items: S },
-    menuItems: { type: 'array', items: S, description: "G'Day Tiger items to feature" },
-    props: { type: 'array', items: S, description: 'what to have ready: cups, ingredients, phone tripod…' },
-    difficulty: { type: 'string', enum: ['Easy', 'Medium', 'Hard'] },
-    timeToMake: { type: 'string', description: 'realistic time to film and edit, e.g. 20 min' },
-    assumptions: { type: 'string', description: "what was inferred because the video itself couldn't be watched" },
+    kind: { type: 'string', enum: ['Recipe', 'Café idea', 'TigerOS idea', 'Other'] },
+    title: { type: 'string', description: 'short name for the idea, e.g. "Brown butter miso cookies"' },
+    summary: { type: 'string', description: 'what the reel shows or says, faithfully, in 2–3 sentences' },
+    keyPoints: { ...SA, description: 'the useful specifics from the reel (techniques, numbers, tips), in its own terms' },
+    recipe: { type: 'object', additionalProperties: false, required: ['makes', 'ingredients', 'method', 'equipment', 'tips'],
+      description: 'only for a Recipe; otherwise empty strings and empty lists',
+      properties: { makes: { type: 'string', description: 'yield, e.g. "12 cookies"' },
+        ingredients: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['item', 'qty'], properties: { item: S, qty: { type: 'string', description: 'metric; "?" if the reel did not say' } } } },
+        method: { ...SA, description: 'numbered steps in order' }, equipment: SA, tips: SA } },
+    forUs: { type: 'string', description: "how this fits G'Day Tiger specifically: menu, service, customers, or TigerOS" },
+    steps: { type: 'array', description: 'what to do next to try / implement it, in order',
+      items: { type: 'object', additionalProperties: false, required: ['step', 'detail'], properties: { step: S, detail: S } } },
+    needs: { ...SA, description: 'things to buy, get or set up' },
+    tigerosRequest: { type: 'string', description: 'only for a TigerOS idea: a clear feature request to paste into Claude Code (what, where in TigerOS, which data); otherwise empty' },
+    effort: { type: 'string', enum: ['Easy', 'Medium', 'Hard'] },
+    timeToTry: { type: 'string', description: 'realistic time to try it, e.g. "1 hour test batch"' },
+    todo: { type: 'string', description: 'one short To Do line to get started, max 60 characters' },
+    gaps: { type: 'string', description: "what the reel didn't say or what was inferred (you can't watch the video); empty if nothing" },
   },
 };
 
@@ -133,14 +137,19 @@ async function plan(s: Scraped): Promise<Plan> {
     `Latest comments:\n${s.topComments.map(c => '- ' + c).join('\n') || '(none)'}`,
   ].join('\n');
   const ask = [
-    "You plan Instagram Reels for G'Day Tiger, a busy specialty café in Cowes, Phillip Island (Victoria). It serves",
-    'specialty coffee (lots of iced lattes, iced filter and iced long blacks in summer), toasties, sangas (the chicken',
-    'schnitzel sanga is a favourite), bacon & egg rolls, porchetta, muffins and baked goods. Staff film on a phone during service.',
+    "Jonathan owns G'Day Tiger, a busy specialty café in Cowes, Phillip Island (Victoria): specialty coffee (lots of iced",
+    'drinks in summer), toasties, sangas, bacon & egg rolls, porchetta, muffins and baked goods. He also runs TigerOS, his',
+    "own web dashboard for the café (sales, costings, rosters, invoices, To Do, calendar, socials).",
     '',
-    "Below is a reel someone saved because they liked it, with its thumbnail. Work out what makes it work, then write a",
-    "practical plan to make OUR version at the café — adapt the idea, don't copy it. Keep it shootable in under",
-    'an hour by one person with a phone. You cannot watch the video: infer the visuals from the thumbnail, transcript,',
-    'caption and comments, and say what you inferred in "assumptions". Use Australian English.',
+    "He saved this Instagram reel because of what it's ABOUT — not to copy the video. Work out what it is:",
+    '- Recipe: something to cook or make. Write the full recipe (metric quantities, method in order) and how it could',
+    '  work on our menu.',
+    '- Café idea: a way to improve the café (service, layout, marketing, operations, merchandise…). Write a plan to try it here.',
+    '- TigerOS idea: something worth building into TigerOS (an app, automation, tracker, AI tool). Write what to build and a',
+    '  feature request he can paste into Claude Code.',
+    '- Other: anything else; summarise it and the useful next steps.',
+    'Stick to what the reel actually says; where it is vague, use sensible café-scale defaults and list them in "gaps".',
+    "You can't watch the video: work from the thumbnail, transcript, caption and comments. Use Australian English.",
     '',
     facts,
   ].join('\n');

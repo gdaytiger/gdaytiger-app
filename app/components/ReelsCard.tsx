@@ -1,27 +1,32 @@
 'use client';
 
-// Socials → Reels: save an Instagram reel you like; TigerOS scrapes it (Apify Instagram Reel
-// Scraper) and Claude turns it into a build plan for our own version (app/api/reels/route.ts).
+// Socials → Reels: save an Instagram reel for what it's ABOUT — a recipe to try, an idea for the
+// café, or something to build into TigerOS. TigerOS scrapes it (Apify Instagram Reel Scraper) and
+// Claude writes it up so it can be done (app/api/reels/route.ts). Add to To Do puts the first step
+// on today's list with the full write-up as its context.
 // Paste the reel's link (Instagram → Share → Copy link). While a reel is being read or planned,
 // the list checks back every 10 seconds.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Clapperboard, Copy, Check, ExternalLink, Trash2, RefreshCw, ClipboardPaste } from 'lucide-react';
+import { Clapperboard, Copy, Check, ExternalLink, Trash2, RefreshCw, ClipboardPaste, ListPlus, ChefHat, Store, Wrench, Lightbulb } from 'lucide-react';
 import { glassTileStyle, glassSelectedStyle, glassButtonStyle, BUTTON_H } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 
-type Shot = { n: number; seconds: string; shot: string; onScreenText: string; notes: string };
 type Plan = {
-  summary: string; whyItWorks: string; hook: string; format: string; length: string; audio: string;
-  shots: Shot[]; voiceover: string; caption: string; hashtags: string[]; menuItems: string[];
-  props: string[]; difficulty: string; timeToMake: string; assumptions: string;
+  kind: 'Recipe' | 'Café idea' | 'TigerOS idea' | 'Other'; title: string; summary: string; keyPoints: string[];
+  recipe: { makes: string; ingredients: { item: string; qty: string }[]; method: string[]; equipment: string[]; tips: string[] };
+  forUs: string; steps: { step: string; detail: string }[]; needs: string[];
+  tigerosRequest: string; effort: string; timeToTry: string; todo: string; gaps: string;
 };
 type Scraped = { owner: string; caption: string; duration: number | null; views: number | null; likes: number | null; audio: string; transcript: string };
 type Reel = { id: string; url: string; added: string; status: 'scraping' | 'planning' | 'ready' | 'error'; error?: string; scraped?: Scraped; plan?: Plan };
 
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
 const STATUS: Record<Reel['status'], string> = { scraping: 'READING REEL…', planning: 'WRITING PLAN…', ready: 'READY', error: 'FAILED' };
-const big = (n: number | null | undefined) => n == null ? '?' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
+const KIND_ICON: Record<string, React.ReactNode> = {
+  Recipe: <ChefHat size={12} />, 'Café idea': <Store size={12} />, 'TigerOS idea': <Wrench size={12} />, Other: <Lightbulb size={12} />,
+};
+const melbToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne' }).format(new Date());   // YYYY-MM-DD
 
 export default function ReelsCard({ active }: { active: boolean }) {
   const [reels, setReels] = useState<Reel[] | null>(null);
@@ -73,10 +78,10 @@ export default function ReelsCard({ active }: { active: boolean }) {
           <span className="flex items-center justify-center rounded-xl shrink-0" style={{ width: 36, height: 36, background: 'var(--color-ink-label)', color: 'white' }}>
             <Clapperboard size={18} strokeWidth={2} />
           </span>
-          <span className="text-lg tracking-wide uppercase flex-1" style={LABEL}>Reel Plans</span>
+          <span className="text-lg tracking-wide uppercase flex-1" style={LABEL}>Saved Reels</span>
           {reels && <Pill tone="muted">{reels.length} SAVED</Pill>}
         </div>
-        <p className="text-xs text-gray-500">In Instagram tap <b>Share → Copy link</b> on a reel you like, then paste it here. TigerOS reads it and writes a plan for our own version.</p>
+        <p className="text-xs text-gray-500">A recipe to try, an idea for the café, something to build into TigerOS: in Instagram tap <b>Share → Copy link</b>, then paste it here. TigerOS reads the reel and writes it up so you can do it.</p>
         <form className="flex gap-2" onSubmit={e => { e.preventDefault(); save(); }}>
           <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/…" inputMode="url"
             className="flex-1 min-w-0 rounded-xl px-3 text-sm" style={{ ...glassTileStyle, height: BUTTON_H }} />
@@ -91,14 +96,14 @@ export default function ReelsCard({ active }: { active: boolean }) {
         : !reels.length ? <p className="text-xs uppercase px-2" style={{ color: 'var(--color-ink-muted)' }}>No reels saved yet.</p>
         : reels.map(r => {
           const sel = open === r.id;
-          const title = r.plan?.summary || r.scraped?.caption?.split('\n')[0] || r.url.replace(/^https:\/\/www\./, '');
+          const title = r.plan?.title || r.scraped?.caption?.split('\n')[0] || r.url.replace(/^https:\/\/www\./, '');
           return (
             <div key={r.id} className="rounded-3xl p-3 flex flex-col gap-2" style={{ ...glassTileStyle, ...(sel ? glassSelectedStyle : {}) }}>
               <button type="button" onClick={() => setOpen(sel ? null : r.id)} className="flex items-center gap-3 text-left">
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-semibold text-gray-800 line-clamp-2">{title}</span>
                   <span className="block text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>
-                    {[r.scraped?.owner && '@' + r.scraped.owner, r.scraped?.views != null && big(r.scraped.views) + ' views', r.plan && `${r.plan.difficulty} · ${r.plan.timeToMake}`].filter(Boolean).join(' · ')}
+                    {[r.plan?.kind, r.scraped?.owner && '@' + r.scraped.owner, r.plan && `${r.plan.effort} · ${r.plan.timeToTry}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <Pill tone={r.status === 'ready' ? 'success' : r.status === 'error' ? 'danger' : 'muted'}>{STATUS[r.status]}</Pill>
@@ -116,12 +121,31 @@ function H({ children }: { children: React.ReactNode }) {
 }
 
 function ReelDetail({ r, onRetry, onRemove }: { r: Reel; onRetry: () => void; onRemove: () => void }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [todo, setTodo] = useState<'idle' | 'adding' | 'added' | 'failed'>('idle');
   const p = r.plan;
-  const copyCaption = () => p && navigator.clipboard?.writeText(`${p.caption}\n\n${p.hashtags.map(h => h.startsWith('#') ? h : '#' + h).join(' ')}`)
-    .then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
+  const copy = (key: string, text: string) => navigator.clipboard?.writeText(text)
+    .then(() => { setCopied(key); setTimeout(() => setCopied(null), 1500); }).catch(() => {});
+  const recipeText = (pl: Plan) => [pl.title, ...(pl.recipe.makes ? [`Makes ${pl.recipe.makes}`] : []), '',
+    'INGREDIENTS', ...pl.recipe.ingredients.map(i => `- ${i.qty} ${i.item}`), '',
+    'METHOD', ...pl.recipe.method.map((m, i) => `${i + 1}. ${m}`),
+    ...(pl.recipe.tips.length ? ['', 'TIPS', ...pl.recipe.tips.map(t => `- ${t}`)] : []), '', r.url].join('\n');
+  const addTodo = async (pl: Plan) => {
+    setTodo('adding');
+    const context = [pl.summary, '', ...pl.steps.map((s, i) => `${i + 1}. ${s.step} — ${s.detail}`),
+      ...(pl.needs.length ? ['', 'Need: ' + pl.needs.join(', ')] : []), '', `Reel: ${r.url}`].join('\n');
+    const res = await fetch('/api/add-task', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: melbToday(), text: pl.todo || pl.title, context }) }).catch(() => null);
+    setTodo(res?.ok ? 'added' : 'failed');
+  };
+  const copyBtn = (k: string, text: string, label: string) => (
+    <button type="button" onClick={() => copy(k, text)} style={glassButtonStyle}>{copied === k ? <Check size={12} /> : <Copy size={12} />} {label}</button>
+  );
   const actions = (
     <div className="flex gap-2 flex-wrap mt-1">
+      {p && <button type="button" onClick={() => addTodo(p)} disabled={todo === 'adding' || todo === 'added'} style={{ ...glassButtonStyle, ...(todo === 'added' ? {} : glassSelectedStyle) }}>
+        {todo === 'added' ? <><Check size={12} /> On today’s To Do</> : todo === 'adding' ? 'Adding…' : todo === 'failed' ? 'Couldn’t add — try again' : <><ListPlus size={12} /> Add to To Do</>}
+      </button>}
       <a href={r.url} target="_blank" rel="noopener noreferrer" style={glassButtonStyle}>Open reel <ExternalLink size={12} /></a>
       {r.status === 'error' && <button type="button" onClick={onRetry} style={{ ...glassButtonStyle, ...glassSelectedStyle }}><RefreshCw size={12} /> Try again</button>}
       <button type="button" onClick={onRemove} style={glassButtonStyle}><Trash2 size={12} /> Remove</button>
@@ -129,40 +153,44 @@ function ReelDetail({ r, onRetry, onRemove }: { r: Reel; onRetry: () => void; on
   );
   if (!p) return <>
     <p className="text-xs" style={{ color: r.status === 'error' ? 'var(--color-danger)' : 'var(--color-ink-muted)' }}>
-      {r.status === 'error' ? r.error : r.status === 'planning' ? 'Reel read — Claude is writing the plan…' : 'Reading the reel with Apify…'}
+      {r.status === 'error' ? r.error : r.status === 'planning' ? 'Reel read — Claude is writing it up…' : 'Reading the reel with Apify…'}
     </p>{actions}</>;
+  const isRecipe = p.kind === 'Recipe' && p.recipe.ingredients.length > 0;
   return (
     <div className="flex flex-col gap-1.5 px-1">
-      <H>Why it works</H><p className="text-sm text-gray-700">{p.whyItWorks}</p>
-      <H>Our hook (first 1–3s)</H><p className="text-sm text-gray-800 font-semibold">{p.hook}</p>
-      <div className="flex gap-2 flex-wrap mt-1">
-        <Pill tone="muted">{p.format.toUpperCase()}</Pill><Pill tone="muted">{p.length.toUpperCase()}</Pill>
-        <Pill tone="muted">{p.difficulty.toUpperCase()} · {p.timeToMake.toUpperCase()}</Pill>
+      <div className="flex gap-2 flex-wrap">
+        <Pill tone="muted"><span className="inline-flex items-center gap-1">{KIND_ICON[p.kind]} {p.kind.toUpperCase()}</span></Pill>
+        <Pill tone="muted">{p.effort.toUpperCase()} · {p.timeToTry.toUpperCase()}</Pill>
       </div>
-      <H>Shot list</H>
-      {p.shots.map(s => (
-        <div key={s.n} className="rounded-2xl p-2.5 flex flex-col gap-0.5" style={glassTileStyle}>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--color-ink-label)' }}>{s.n}</span>
-            <span className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>{s.seconds}</span>
-          </div>
-          <div className="text-sm text-gray-800">{s.shot}</div>
-          {s.onScreenText && <div className="text-xs text-gray-600">Text: “{s.onScreenText}”</div>}
-          {s.notes && <div className="text-xs text-gray-500">{s.notes}</div>}
+      <p className="text-sm text-gray-700">{p.summary}</p>
+      {!!p.keyPoints.length && <><H>From the reel</H><ul className="text-sm text-gray-700 list-disc pl-5">{p.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul></>}
+
+      {isRecipe && <>
+        <H>Recipe{p.recipe.makes ? ` · makes ${p.recipe.makes}` : ''}</H>
+        <div className="rounded-2xl p-3 flex flex-col gap-2" style={glassTileStyle}>
+          <ul className="text-sm text-gray-800 flex flex-col gap-0.5">
+            {p.recipe.ingredients.map((i, n) => <li key={n} className="flex gap-3"><span className="tabular-nums font-semibold shrink-0" style={{ minWidth: 72 }}>{i.qty}</span><span>{i.item}</span></li>)}
+          </ul>
+          <ol className="text-sm text-gray-700 list-decimal pl-5 flex flex-col gap-1">{p.recipe.method.map((m, n) => <li key={n}>{m}</li>)}</ol>
+          {!!p.recipe.equipment.length && <p className="text-xs text-gray-500">Equipment: {p.recipe.equipment.join(', ')}</p>}
+          {!!p.recipe.tips.length && <ul className="text-xs text-gray-600 list-disc pl-5">{p.recipe.tips.map((t, n) => <li key={n}>{t}</li>)}</ul>}
+          <div>{copyBtn('recipe', recipeText(p), 'Copy recipe')}</div>
         </div>
-      ))}
-      <H>Audio</H><p className="text-sm text-gray-700">{p.audio}</p>
-      {p.voiceover && <><H>Voiceover</H><p className="text-sm text-gray-700 whitespace-pre-line">{p.voiceover}</p></>}
-      {!!p.menuItems.length && <><H>Feature</H><p className="text-sm text-gray-700">{p.menuItems.join(', ')}</p></>}
-      {!!p.props.length && <><H>Have ready</H><p className="text-sm text-gray-700">{p.props.join(', ')}</p></>}
-      <H>Caption</H>
-      <div className="flex items-start gap-2">
-        <p className="text-sm text-gray-800 flex-1 whitespace-pre-line">{p.caption}{p.hashtags.length ? '\n\n' + p.hashtags.map(h => h.startsWith('#') ? h : '#' + h).join(' ') : ''}</p>
-        <button type="button" onClick={copyCaption} aria-label="Copy caption" title="Copy caption" style={{ ...glassButtonStyle, padding: '0 10px' }}>
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-        </button>
-      </div>
-      {p.assumptions && <p className="text-[11px] text-gray-500 mt-1">Note: {p.assumptions}</p>}
+      </>}
+
+      {p.forUs && <><H>For G’Day Tiger</H><p className="text-sm text-gray-700">{p.forUs}</p></>}
+      {!!p.steps.length && <><H>Next steps</H>
+        <ol className="text-sm text-gray-700 flex flex-col gap-1.5">
+          {p.steps.map((s, n) => <li key={n} className="flex gap-2"><span className="font-bold tabular-nums shrink-0" style={{ color: 'var(--color-ink-label)' }}>{n + 1}</span>
+            <span><span className="font-semibold text-gray-800">{s.step}</span>{s.detail ? ` — ${s.detail}` : ''}</span></li>)}
+        </ol></>}
+      {!!p.needs.length && <><H>You’ll need</H><p className="text-sm text-gray-700">{p.needs.join(', ')}</p></>}
+      {p.tigerosRequest && <><H>Build into TigerOS</H>
+        <div className="rounded-2xl p-3 flex flex-col gap-2" style={glassTileStyle}>
+          <p className="text-sm text-gray-800 whitespace-pre-line">{p.tigerosRequest}</p>
+          <div>{copyBtn('build', p.tigerosRequest, 'Copy for Claude Code')}</div>
+        </div></>}
+      {p.gaps && <p className="text-[11px] text-gray-500 mt-1">Not in the reel / guessed: {p.gaps}</p>}
       {actions}
     </div>
   );
