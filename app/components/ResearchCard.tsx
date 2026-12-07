@@ -1,14 +1,15 @@
 'use client';
 
-// Socials → Research: weekly research agents (stage 1 of 3).
+// Socials → Research: weekly research agents (stages 1–2 of 3).
 //   Sales Movers — apps-script/ResearchSales.js (Square, Mondays 5am) → research_sales
 //   Review Miner — apps-script-gbp/GbpResearch.js (Google reviews + Claude, Mondays ~5am) → research_reviews
+//   Search Terms — apps-script-gbp/GbpSearchTerms.js (Google search terms + profile actions, Mondays ~5am) → research_search
 //   What's On    — worked out here from the Calendar feed + /api/busy-weeks (always current)
 // Each agent row shows a status dot: green = ran fine this week, amber = older than a
 // week, red = last run failed, grey = hasn't run yet. Tap a row for its findings.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { TrendingUp, MessageSquareQuote, CalendarDays } from 'lucide-react';
+import { TrendingUp, MessageSquareQuote, CalendarDays, Search } from 'lucide-react';
 import { glassTileStyle, glassSelectedStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 import { calendarLabel, eventWhen, type CalendarData } from './CalendarCard';
@@ -26,7 +27,14 @@ type ReviewsBlock = {
   items?: { name: string; mentions: number; sentiment: string }[];
   reviews?: number; withText?: number; avg?: number | null; from?: string | null; to?: string | null;
 };
-type AgentKey = 'sales' | 'reviews' | 'whatson';
+type Term = { term: string; count: number; under: boolean; prev: number | null; prevUnder: boolean | null; lastYear: number | null; isNew: boolean };
+type Action = { cur: number; prev: number; change: number | null };
+type SearchBlock = {
+  updated?: string; error?: string | null;
+  terms?: { month: string; top: Term[]; newTerms: Term[]; count: number; searches: number; prevSearches: number; lastYearSearches: number };
+  actions?: { from: string; to: string; days: number; views: Action; directions: Action; calls: Action; website: Action; menu: Action };
+};
+type AgentKey = 'sales' | 'reviews' | 'search' | 'whatson';
 type Status = 'ok' | 'stale' | 'error' | 'none';
 
 const ROW_H = 62;
@@ -48,7 +56,7 @@ const ago = (iso?: string) => {
 };
 
 export default function ResearchCard({ active, calendar, today }: { active: boolean; calendar: CalendarData; today: string }) {
-  const [data, setData] = useState<{ sales: SalesBlock | null; reviews: ReviewsBlock | null } | null>(null);
+  const [data, setData] = useState<{ sales: SalesBlock | null; reviews: ReviewsBlock | null; search: SearchBlock | null } | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<{ monday: string; score: number }[]>([]);
   const [open, setOpen] = useState<AgentKey>('sales');
@@ -56,7 +64,7 @@ export default function ResearchCard({ active, calendar, today }: { active: bool
   useEffect(() => {
     if (!active || data) return;
     fetch('/api/research', { cache: 'no-store' }).then(r => r.json())
-      .then(d => { if (d.error) throw new Error(d.error); setData({ sales: d.sales, reviews: d.reviews }); })
+      .then(d => { if (d.error) throw new Error(d.error); setData({ sales: d.sales, reviews: d.reviews, search: d.search ?? null }); })
       .catch(() => setFailed(true));
     fetch(`/api/busy-weeks?from=${today}&to=${ymdAdd(today, AHEAD_DAYS)}`).then(r => r.json())
       .then((j: { threshold?: number; weeks?: Record<string, { score: number | null }> }) => {
@@ -79,6 +87,7 @@ export default function ResearchCard({ active, calendar, today }: { active: bool
   const agents: { key: AgentKey; name: string; icon: React.ReactNode; status: Status; note: string }[] = [
     { key: 'sales', name: 'Sales Movers', icon: <TrendingUp size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.sales), note: data?.sales?.updated ? ago(data.sales.updated) : 'MONDAYS 5AM' },
     { key: 'reviews', name: 'Review Miner', icon: <MessageSquareQuote size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.reviews), note: data?.reviews?.updated ? ago(data.reviews.updated) : 'MONDAYS 5AM' },
+    { key: 'search', name: 'Search Terms', icon: <Search size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.search), note: data?.search?.updated ? ago(data.search.updated) : 'MONDAYS 5AM' },
     { key: 'whatson', name: 'What’s On', icon: <CalendarDays size={18} strokeWidth={2} />, status: !calendar ? 'none' : calendar.error ? 'error' : 'ok', note: 'LIVE' },
   ];
 
@@ -116,6 +125,7 @@ export default function ResearchCard({ active, calendar, today }: { active: bool
       <div className="rounded-3xl p-4 flex flex-col gap-3" style={glassTileStyle}>
         {open === 'sales' && <SalesDetail b={data?.sales} loading={!data && !failed} />}
         {open === 'reviews' && <ReviewsDetail b={data?.reviews} loading={!data && !failed} />}
+        {open === 'search' && <SearchDetail b={data?.search} loading={!data && !failed} />}
         {open === 'whatson' && <WhatsOnDetail events={whatsOn} busy={busy} />}
       </div>
     </div>
@@ -182,6 +192,33 @@ function ReviewsDetail({ b, loading }: { b?: ReviewsBlock | null; loading: boole
       {!!b.complaints?.length && <><Heading>Complaints</Heading>{b.complaints.map(p => <Line key={p.theme} left={p.theme} sub={`“${p.quote}”`} right={`×${p.count}`} tone="var(--color-danger)" />)}</>}
       {!!b.items?.length && <><Heading>Items mentioned</Heading>{b.items.map(i => <Line key={i.name} left={i.name} sub={i.sentiment} right={`×${i.mentions}`} tone={tone(i.sentiment)} />)}</>}
       {b.postIdea && <><Heading>Post idea</Heading><p className="text-sm text-gray-700">{b.postIdea}</p></>}
+    </>
+  );
+}
+
+function SearchDetail({ b, loading }: { b?: SearchBlock | null; loading: boolean }) {
+  if (!b || b.error || !b.terms) return <Waiting loading={loading} error={b?.error} what="SEARCH TERMS" />;
+  const t = b.terms, a = b.actions;
+  const monthName = new Date(t.month + '-01T00:00:00Z').toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+  const n = (v: number, under?: boolean | null) => (under ? '<' : '') + v.toLocaleString('en-AU');
+  const pct = (c: number | null) => c == null ? '' : `${c > 0 ? '+' : ''}${c}%`;
+  const tone = (c: number | null) => c == null || c === 0 ? undefined : c > 0 ? 'var(--color-success)' : 'var(--color-danger)';
+  const termSub = (x: Term) => [x.isNew ? 'New this month' : x.prev != null ? `${n(x.prev, x.prevUnder)} the month before` : '',
+    x.lastYear != null ? `${x.lastYear.toLocaleString('en-AU')} a year ago` : ''].filter(Boolean).join(' · ');
+  const actions: [string, keyof NonNullable<SearchBlock['actions']>][] = [['Profile views', 'views'], ['Directions', 'directions'], ['Calls', 'calls'], ['Website clicks', 'website'], ['Menu clicks', 'menu']];
+  return (
+    <>
+      {a && <>
+        <Heading>Last {a.days} days · vs the {a.days} before</Heading>
+        {actions.map(([label, k]) => { const v = a[k] as Action; return (
+          <Line key={k} left={label} sub={`${v.prev.toLocaleString('en-AU')} before`} right={`${v.cur.toLocaleString('en-AU')}${v.change != null ? '  ' + pct(v.change) : ''}`} tone={tone(v.change)} />); })}
+      </>}
+      <Heading>What people searched · {monthName}</Heading>
+      <p className="text-xs text-gray-500 -mt-2">
+        People who saw your profile after searching these words. Google gives small numbers only as “under N”.
+      </p>
+      {t.top.map(x => <Line key={x.term} left={x.term} sub={termSub(x)} right={n(x.count, x.under)} />)}
+      {!!t.newTerms.length && <><Heading>New this month</Heading>{t.newTerms.map(x => <Line key={'n' + x.term} left={x.term} right={n(x.count)} tone="var(--color-success)" />)}</>}
     </>
   );
 }
