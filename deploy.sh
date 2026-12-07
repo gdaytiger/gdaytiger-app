@@ -23,10 +23,20 @@ git checkout "$CURRENT"
 #   npm i -g @google/clasp && clasp login           # token saved to ~/.clasprc.json
 #   then create apps-script/.clasp.json with your scriptId.
 # `clasp login` is global, so this works from ANY terminal/window on this Mac.
+MAIN_DEPLOYMENT_ID="AKfycbzcDQi5Yz15Ma3GWb5F8MuOhewTkXa4prHjut98kTZmW8gUnsTR2OwZeCHqWXuKUJ3NOQ"
 if command -v clasp >/dev/null 2>&1 && [ -f apps-script/.clasp.json ]; then
   echo "→ Pushing Apps Script (clasp)..."
-  ( cd apps-script && clasp push -f )
-  echo "✓ Apps Script pushed. Re-run any changed triggers/installers if needed."
+  # The web app TigerOS calls (ADD_PRODUCT_WEBAPP_URL: invoices, add product, calendar…) is a
+  # versioned deployment, so a push alone doesn't reach it — move it to the new version too.
+  # Only when the push changed something (Apps Script caps a project at 200 versions).
+  ( cd apps-script
+    OUT=$(clasp push -f 2>&1); echo "$OUT"
+    if echo "$OUT" | grep -qi "already up to date"; then
+      echo "✓ Apps Script unchanged — web app left as is."
+    else
+      clasp update-deployment "$MAIN_DEPLOYMENT_ID" -d "deploy.sh $(git rev-parse --short HEAD)"
+      echo "✓ Apps Script pushed and web app redeployed. Re-run any changed triggers/installers if needed."
+    fi )
 else
   echo "⚠ clasp not configured — skipped Apps Script push (see README 'Deploying')."
 fi
