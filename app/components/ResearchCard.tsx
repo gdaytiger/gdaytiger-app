@@ -127,7 +127,7 @@ export default function ResearchCard({ active, calendar, today, onOpenStory }: {
           <span className="text-lg tracking-wide uppercase" style={LABEL}>Research</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="flex-1" style={{ height: 1, background: 'rgba(0,0,0,0.08)' }} />
+          <span className="flex-1" style={{ height: 1, background: 'var(--line-neutral)' }} />
           <Pill tone="muted">{agents.length} AGENTS</Pill>
         </div>
         {agents.map(a => {
@@ -137,7 +137,7 @@ export default function ResearchCard({ active, calendar, today, onOpenStory }: {
               className="rounded-2xl flex items-center gap-3 px-3 text-left"
               style={{ ...glassTileStyle, ...(sel ? glassSelectedStyle : {}), minHeight: ROW_H }}>
               <span className="flex items-center justify-center rounded-xl shrink-0"
-                style={{ width: 36, height: 36, background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.06)', color: 'var(--color-ink-label)' }}>{a.icon}</span>
+                style={{ width: 36, height: 36, background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)', color: 'var(--color-ink-label)' }}>{a.icon}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-semibold text-gray-800 uppercase truncate">{a.name}</span>
                 <span className="block text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>{a.note}</span>

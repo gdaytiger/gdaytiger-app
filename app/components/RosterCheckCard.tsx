@@ -44,7 +44,7 @@ const addDays = (s: string, n: number) => {
   const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' };
+const PANEL: React.CSSProperties = { background: 'var(--surface-inset)', border: '1px solid var(--line-light)' };
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (

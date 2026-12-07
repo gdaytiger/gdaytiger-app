@@ -314,11 +314,11 @@ const postStory = async <T,>(body: object): Promise<T> => {
 };
 
 const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
-const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px' };
+const box: React.CSSProperties = { background: 'var(--surface-inset)', borderRadius: '16px', padding: '12px 14px' };
 const btn: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
 const ghost: React.CSSProperties = glassButtonStyle;
 const chip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyle, ...glassButtonActiveStyle } : glassButtonStyle);
-const field: React.CSSProperties = { background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(0,0,0,0.1)' };
+const field: React.CSSProperties = { background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' };
 
 type Photo = { img: HTMLImageElement; id: string | null; name: string; hiRes: boolean };
 
@@ -757,7 +757,7 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             className="rounded-2xl w-[220px] sm:w-[260px]"
-            style={{ aspectRatio: '9 / 16', height: 'auto', touchAction: 'none', cursor: bg ? 'grab' : 'default', boxShadow: '0 6px 24px rgba(0,0,0,0.18)' }}
+            style={{ aspectRatio: '9 / 16', height: 'auto', touchAction: 'none', cursor: bg ? 'grab' : 'default', boxShadow: 'var(--shadow-float)' }}
             aria-label="Story preview — drag to reposition the photo"
           />
           <div className="text-[11px] text-center" style={{ color: 'var(--color-ink-muted)' }}>
@@ -801,7 +801,7 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
             ))}
 
             {sections.map((sec, i) => (
-              <div key={`sec-${i}`} className="flex flex-col gap-2 pt-2" style={{ borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+              <div key={`sec-${i}`} className="flex flex-col gap-2 pt-2" style={{ borderTop: '1px solid var(--line-neutral)' }}>
                 <div className="flex items-center justify-between">
                   <span style={label}>Section {i + 1}</span>
                   <button onClick={() => removeSection(i)} style={ghost} title="Remove this section">

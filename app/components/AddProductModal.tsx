@@ -214,15 +214,15 @@ export default function AddProductModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)' }}
+      style={{ background: 'var(--scrim)', backdropFilter: 'blur(4px)' }}
       onClick={onClose}
     >
       <div
         className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
-        style={{ border: '1px solid rgba(0,0,0,0.08)' }}
+        style={{ border: '1px solid var(--line-neutral)' }}
         onClick={e => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: 'rgba(0,0,0,0.06)' }}>
+        <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--line-neutral)' }}>
           <div>
             <h2 className="text-base font-bold text-gray-800">
               Add {category === 'coffee' ? 'Coffee' : 'Food'} Product
@@ -237,7 +237,7 @@ export default function AddProductModal({
 
         {result ? (
           <div className="p-5">
-            <div className="rounded-xl p-4" style={{ background: 'rgba(22,163,74,0.08)', border: '1px solid rgba(22,163,74,0.25)' }}>
+            <div className="rounded-xl p-4" style={{ background: 'var(--tint-success)', border: '1px solid var(--line-success)' }}>
               <p className="text-sm font-semibold text-[color:var(--color-success)]">✓ Product created</p>
               <p className="text-xs text-gray-600 mt-2">{result.sectionsWritten?.length ?? 0} section(s) written to the sheet:</p>
               <ul className="text-xs text-gray-700 mt-1 list-disc pl-5">
@@ -278,7 +278,7 @@ export default function AddProductModal({
 
             {/* Coffee variant controls */}
             {category === 'coffee' && (
-              <div className="rounded-xl p-3" style={{ background: 'rgba(0,0,0,0.03)' }}>
+              <div className="rounded-xl p-3" style={{ background: 'var(--tint-neutral)' }}>
                 <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
                   Generate variants ({variantCount})
                 </div>
@@ -380,12 +380,12 @@ export default function AddProductModal({
             </div>
 
             {error && (
-              <div className="rounded-lg p-3 text-xs" style={{ background: 'rgba(220,38,38,0.08)', color: '#991b1b', border: '1px solid rgba(220,38,38,0.25)' }}>
+              <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--tint-danger)', color: 'var(--color-danger-deep)', border: '1px solid var(--line-danger)' }}>
                 {error}
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: 'rgba(0,0,0,0.06)' }}>
+            <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--line-neutral)' }}>
               <button onClick={onClose} style={glassButtonStyle}>
                 Cancel
               </button>

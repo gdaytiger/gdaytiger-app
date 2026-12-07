@@ -73,7 +73,7 @@ export default function LabourCardBody({ data }: { data: StaffCostData }) {
         <SectionLabel>Staff cost % · this week</SectionLabel>
         {heroPct != null ? (
           <div className="rounded-2xl px-4 py-3"
-            style={{ background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+            style={{ background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
             <div className="flex items-baseline gap-2">
               <span className="font-bold tabular-nums leading-none" style={{ fontSize: '40px', color: heroCol }}>
                 {Math.round(heroPct)}<span style={{ fontSize: '20px' }}>%</span>
@@ -93,7 +93,7 @@ export default function LabourCardBody({ data }: { data: StaffCostData }) {
           </div>
         ) : (
           <div className="rounded-2xl px-4 py-3 text-xs text-gray-400"
-            style={{ background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.7)' }}>
+            style={{ background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
             {meta.salesReady ? 'No sales recorded yet this week.' : 'Square sales backfill still running — fills in shortly.'}
           </div>
         )}
@@ -114,7 +114,7 @@ export default function LabourCardBody({ data }: { data: StaffCostData }) {
                   <span className="text-[10px] text-gray-400 tabular-nums shrink-0" style={{ width: '34px' }}>
                     {d.weekday.slice(0, 2)} {dd}
                   </span>
-                  <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(0,0,0,0.06)' }}>
+                  <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'var(--tint-neutral)' }}>
                     <div className="h-full rounded-full" style={{ width: `${w}%`, background: col, transition: 'width 0.5s ease' }} />
                   </div>
                   <span className="text-[10px] font-bold tabular-nums shrink-0" style={{ width: '30px', textAlign: 'right', color: col }}>
@@ -136,7 +136,7 @@ export default function LabourCardBody({ data }: { data: StaffCostData }) {
           {rosterShape.map((r) => (
             <div key={r.weekday} className="flex items-center gap-2">
               <span className="text-[10px] text-gray-400 tabular-nums shrink-0" style={{ width: '34px' }}>{r.weekday}</span>
-              <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(0,0,0,0.06)' }}>
+              <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'var(--tint-neutral)' }}>
                 <div className="h-full rounded-full"
                   style={{ width: `${(r.avgHours / maxRoster) * 100}%`, background: 'var(--color-brand-peach)', transition: 'width 0.5s ease' }} />
               </div>

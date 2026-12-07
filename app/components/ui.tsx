@@ -2,7 +2,7 @@
 // SHARED WIDGET PRIMITIVES — the building blocks every TigerOS widget composes
 // from, so they read as one consistent set. Styling comes from the design tokens
 // and .glass / .pill classes in globals.css — never hardcode brand colours, blur,
-// or shadow here. See the widget-anatomy page in the Second Brain vault.
+// or shadow here. Tokens: app/globals.css; inline recipes: app/lib/theme.ts.
 // ─────────────────────────────────────────────────────────────────────────────
 import React from 'react';
 
@@ -58,9 +58,9 @@ export function Pill({
   children?: React.ReactNode;
 }) {
   const toneStyle: React.CSSProperties =
-    tone === 'danger' ? { background: 'rgba(220,38,38,0.12)', color: 'var(--color-danger-deep)' }
-    : tone === 'success' ? { background: 'rgba(22,163,74,0.12)', color: 'var(--color-success)' }
-    : tone === 'muted' ? { background: 'rgba(0,0,0,0.06)', color: 'var(--color-ink-label)' }
+    tone === 'danger' ? { background: 'var(--tint-danger)', color: 'var(--color-danger-deep)' }
+    : tone === 'success' ? { background: 'var(--tint-success)', color: 'var(--color-success)' }
+    : tone === 'muted' ? { background: 'var(--tint-neutral)', color: 'var(--color-ink-label)' }
     : {}; // brand: inherit .pill defaults
   return (
     <span className={`pill text-[10px] px-1.5 py-0.5 ${className}`} style={{ ...toneStyle, ...style }}>

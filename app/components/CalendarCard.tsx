@@ -29,7 +29,7 @@ export type RenderTask = (task: DayTaskRow, actions: { onChange: (id: string, ch
 // not holidays / special days, and not read-only shared (iCloud) calendars.
 const canMove = (e: CalendarEvent) => !/^(ics|hol|special):/.test(e.id) && !e.holiday;
 
-const PANEL: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' };
+const PANEL: React.CSSProperties = { background: 'var(--surface-inset)', border: '1px solid var(--line-light)' };
 const TILE: React.CSSProperties = { minHeight: '62px', ...glassTileStyle }; // Daily To Do tile
 const LABEL: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-ink-label)' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -51,7 +51,7 @@ function monthCells(y: number, m: number): (number | null)[] {
 }
 // Busy weeks (shaded in the month view) come from /api/busy-weeks: over the last 3 years of
 // Square sales, the same week traded on average 25%+ above a typical week for that year.
-const BUSY_BG = 'color-mix(in srgb, var(--color-warning) 14%, rgba(255,255,255,0.55))';
+const BUSY_BG = 'color-mix(in srgb, var(--color-warning) 14%, var(--surface-inset))';
 const addDay = (date: string, n: number) => new Date(Date.parse(date + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 
 function longDate(date: string) {
@@ -242,7 +242,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
             <input value={query} onChange={e => setQuery(e.target.value)} autoFocus placeholder="SEARCH EVENTS BY NAME OR PLACE" aria-label="Search events"
               onKeyDown={e => { if (e.key === 'Escape') { setSearching(false); setQuery(''); } }}
               className="w-full text-sm px-3 py-2 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
-              style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+              style={{ background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' }} />
             {query.trim().length >= 2 && (results.length === 0 ? (
               <div className="text-xs text-gray-400 uppercase px-1">NO EVENTS MATCH</div>
             ) : results.map(e => (
@@ -311,7 +311,7 @@ export default function CalendarCard({ data, today, checked, renderTask, onToggl
           {busy.size > 0 && (
             <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-label)' }}
               title={busyTitle}>
-              <span style={{ width: '12px', height: '8px', borderRadius: '3px', background: BUSY_BG, border: '1px solid rgba(0,0,0,0.06)' }} />BUSY WEEK
+              <span style={{ width: '12px', height: '8px', borderRadius: '3px', background: BUSY_BG, border: '1px solid var(--line-neutral)' }} />BUSY WEEK
             </span>
           )}
         </div>
@@ -395,7 +395,7 @@ function MonthGrid({ year, month, today, selected, byDay, colours, busy, roster,
                     draggable={movable(e)} title={movable(e) ? 'Drag to another day to move it' : undefined}
                     onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', e.id); setDragging(e); }}
                     onDragEnd={() => { setDragging(null); setDropOn(null); }}
-                    style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}`, cursor: movable(e) ? 'grab' : undefined, opacity: dragging === e ? 0.4 : 1 }}>
+                    style={{ background: 'var(--tint-neutral)', color: 'var(--color-ink-label)', borderLeft: `2px solid ${colours.get(e.calendar || '') || 'var(--color-ink-label)'}`, cursor: movable(e) ? 'grab' : undefined, opacity: dragging === e ? 0.4 : 1 }}>
                     {(e.allDay ? '' : clock(e.start) + ' ') + e.title.toUpperCase()}
                   </span>
                 ))}
@@ -528,7 +528,7 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
             onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { setAdding(false); setText(''); } }}
             placeholder="NEW TASK" aria-label="New task"
             className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
-            style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' }} />
+            style={{ background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' }} />
           <button onClick={add} disabled={!text.trim()} className="disabled:opacity-40" style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle }}>ADD</button>
           <button onClick={() => { setAdding(false); setText(''); }} aria-label="Cancel" className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
         </div>
@@ -549,7 +549,7 @@ function DayPanel({ date, today, events, checked, colours, renderTask, onToggleT
 // event's times; a multi-day event keeps its length. Opened by tapping the calendar icon.
 function MoveBar({ event, onMove, onCancel }: { event: CalendarEvent; onMove: (to: string) => void; onCancel: () => void }) {
   const [to, setTo] = useState(event.date);
-  const field: React.CSSProperties = { background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' };
+  const field: React.CSSProperties = { background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' };
   return (
     <div className="rounded-2xl flex flex-col gap-2 p-3" style={{ ...glassTileStyle }}>
       <div className="flex items-center gap-2">
@@ -622,7 +622,7 @@ function EventForm({ date: dayOpen, onCancel, onAdded }: {
     }
   };
 
-  const field: React.CSSProperties = { background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.08)' };
+  const field: React.CSSProperties = { background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' };
   const fieldCls = 'min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all';
   return (
     <div className="rounded-2xl flex flex-col gap-2 p-3" style={{ ...glassTileStyle }}>
@@ -678,7 +678,7 @@ function RosterPeek({ day: d, align }: { day: RosterCheckDay; align: 'left' | 'c
   );
   return (
     <div className="absolute z-20 mt-1 rounded-xl px-3 py-2 text-[11px] uppercase flex flex-col gap-1 pointer-events-none"
-      style={{ ...glassTileStyle, background: 'rgba(255,255,255,0.97)', width: '190px', top: '100%', ...pos }}>
+      style={{ ...glassTileStyle, background: 'var(--surface-solid)', width: '190px', top: '100%', ...pos }}>
       <div className="font-bold tracking-wide" style={LABEL}>{longDate(d.date).toUpperCase()}</div>
       {d.rosterPending ? (
         <div style={{ color: 'var(--color-ink-muted)' }}>NOT ROSTERED YET · LY {d.lastYear.hours} HRS</div>
@@ -692,7 +692,7 @@ function RosterPeek({ day: d, align }: { day: RosterCheckDay; align: 'left' | 'c
           <div style={{ color: 'var(--color-warning)' }}>{[d.rostered.open && `${d.rostered.open} OPEN`, d.rostered.unpublished && `${d.rostered.unpublished} UNPUBLISHED`].filter(Boolean).join(' · ')}</div>
         )}
       </>)}
-      <div className="pt-1 mt-0.5 tabular-nums" style={{ borderTop: '1px solid rgba(0,0,0,0.06)', color: 'var(--color-ink-muted)' }}>
+      <div className="pt-1 mt-0.5 tabular-nums" style={{ borderTop: '1px solid var(--line-neutral)', color: 'var(--color-ink-muted)' }}>
         LY {d.lastYear.date.slice(8)}/{d.lastYear.date.slice(5, 7)}: {money(d.lastYear.sales)} SALES{d.lastYear.pct != null ? ` · ${Math.round(d.lastYear.pct)}%` : ''}
       </div>
     </div>

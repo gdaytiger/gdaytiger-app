@@ -5,7 +5,7 @@
    Change a value here and it updates everywhere. Never hardcode a brand colour,
    blur, or shadow in a component — reference these tokens (as a Tailwind utility
    like `bg-brand-peach`, or inline via `var(--color-brand-peach)`).
-   See the widget-anatomy page in the Second Brain vault for the full standard.
+   The full list of tokens and when to use each one is in this file and app/lib/theme.ts.
    ──────────────────────────────────────────────────────────────────────────── */
 @theme {
   /* Brand */
@@ -23,6 +23,9 @@
   /* Ink (text greys) */
   --color-ink-label: #6b7280;         /* widget titles, secondary labels */
   --color-ink-muted: #9ca3af;         /* tertiary / placeholder */
+
+  /* Strong ink — text and ticks on a peach badge */
+  --color-ink-strong: #333333;
 
   /* Calendar colours — one per calendar in the Calendar widget (yours first, then shared) */
   --color-cal-1: #c8693a;             /* terracotta: your own calendar */
@@ -49,6 +52,32 @@
   --glass-fill-peach: rgba(254, 215, 170, 0.5);
   --glass-fill-danger: rgba(254, 202, 202, 0.55);
   --glass-fill-selected: rgba(251, 205, 173, 0.12); /* THE highlight: selected tab / chosen button / main action */
+  /* Status tints — the ONLY strengths: a fill (tint) and an edge (line) per status. */
+  --tint-danger: rgba(220, 38, 38, 0.10);
+  --line-danger: rgba(220, 38, 38, 0.25);
+  --tint-success: rgba(22, 163, 74, 0.10);
+  --line-success: rgba(22, 163, 74, 0.25);
+  --tint-warning: rgba(217, 119, 6, 0.12);
+  /* Neutral tints — empty chips, tracks, dividers, input edges. */
+  --tint-neutral: rgba(0, 0, 0, 0.06);        /* empty chip / track / hover */
+  --tint-neutral-strong: rgba(0, 0, 0, 0.14); /* filled part of a track, grab handle */
+  --line-neutral: rgba(0, 0, 0, 0.08);        /* divider, input / chip edge */
+  --line-light: rgba(255, 255, 255, 0.7);     /* white edge on a box inside a panel */
+  /* White surfaces inside a glass panel, lightest to most solid. */
+  --surface-inset: rgba(255, 255, 255, 0.55); /* a box inside a widget (stats, rows) */
+  --surface-raised: rgba(255, 255, 255, 0.85);/* inputs, chips, small buttons */
+  --surface-solid: rgba(255, 255, 255, 0.96); /* popovers, menus over content */
+  /* Overlays */
+  --sheet-fill: rgba(245, 243, 239, 0.96);    /* bottom sheet + sticky headers inside it */
+  --scrim: rgba(20, 20, 25, 0.4);             /* behind a sheet or modal */
+  --toast-fill: rgba(30, 30, 30, 0.92);
+  /* Shadows not covered by the glass recipe */
+  --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.18);           /* bottom sheet, floating editor */
+  --shadow-logo: drop-shadow(0px 4px 12px rgba(0, 0, 0, 0.3)); /* the tiger logo (filter) */
+  /* Background glows behind the dashboard */
+  --glow-peach: rgba(251, 146, 60, 0.18);
+  --glow-indigo: rgba(99, 102, 241, 0.12);
+  --glow-green: rgba(34, 197, 94, 0.08);
   --app-bg: linear-gradient(135deg, #e8eeff 0%, #fff8f0 40%, #f0fdf4 100%); /* page background (dashboard, login, loading) */
 }
 

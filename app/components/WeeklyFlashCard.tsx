@@ -43,9 +43,9 @@ export type FlashExtrasData = {
   dayPart: { hour: number; net: number; pct: number }[];
 } | null;
 
-const GREEN = '#15803d';
-const AMBER = '#b45309';
-const RED = '#b91c1c';
+const GREEN = 'var(--color-success)';
+const AMBER = 'var(--color-warning)';
+const RED = 'var(--color-danger)';
 
 const money = (n: number | null | undefined) => n == null ? '—' : '$' + Math.round(n).toLocaleString();
 const money2 = (n: number | null | undefined) => n == null ? '—' : '$' + n.toFixed(2);
@@ -75,10 +75,10 @@ function ScoreRow({ label, value, zone, color, dot, info }:
       onMouseEnter={info ? () => setOpen(true) : undefined}
       onMouseLeave={info ? () => setOpen(false) : undefined}
       onClick={info ? () => setOpen((o) => !o) : undefined}
-      style={{ minHeight: '62px', background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+      style={{ minHeight: '62px', background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
       {info && open && (
         <div className="absolute z-20 pointer-events-none rounded-lg px-2 py-1 text-[10px] font-semibold leading-snug"
-          style={{ bottom: 'calc(100% + 4px)', left: '12px', maxWidth: '300px', background: 'rgba(255,255,255,0.95)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)', color: 'var(--color-ink-label)' }}>
+          style={{ bottom: 'calc(100% + 4px)', left: '12px', maxWidth: '300px', background: 'var(--surface-solid)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)', color: 'var(--color-ink-label)' }}>
           {info}
         </div>
       )}
@@ -108,7 +108,7 @@ function MixSection({ extras }: { extras: FlashExtrasData }) {
         {rows.map((r) => (
           <div key={r.label} className="flex items-center gap-2">
             <div className="w-28 text-xs truncate" style={{ color: 'var(--color-ink-label)' }}>{r.label}</div>
-            <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(0,0,0,0.06)' }}>
+            <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'var(--tint-neutral)' }}>
               <div className="h-2 rounded-full" style={{ width: `${Math.min(100, r.pct)}%`, background: 'var(--color-brand-peach)' }} />
             </div>
             <div className="w-9 text-right text-xs tabular-nums" style={{ color: 'var(--color-ink-muted)' }}>{r.pct.toFixed(0)}%</div>
@@ -138,7 +138,7 @@ function DayPartSection({ extras }: { extras: FlashExtrasData }) {
   return (
     <div>
       <div className="rounded-2xl px-3 flex items-end" onMouseLeave={() => setActive(null)}
-        style={{ height: `${TILE_H}px`, paddingTop: '8px', paddingBottom: '6px', background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+        style={{ height: `${TILE_H}px`, paddingTop: '8px', paddingBottom: '6px', background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
         <div className="flex items-end gap-1 w-full h-full">
           {hours.map((h, i) => {
             const isPeak = h.hour === peak.hour;
@@ -151,12 +151,12 @@ function DayPartSection({ extras }: { extras: FlashExtrasData }) {
                 onClick={() => setActive(isActive ? null : h.hour)}>
                 {isActive && (
                   <div className="absolute z-20 pointer-events-none whitespace-nowrap rounded-lg px-2 py-1 text-[10px] font-semibold tabular-nums"
-                    style={{ bottom: 'calc(100% + 4px)', ...align, background: 'rgba(255,255,255,0.95)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)', color: 'var(--color-ink-label)' }}>
+                    style={{ bottom: 'calc(100% + 4px)', ...align, background: 'var(--surface-solid)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)', color: 'var(--color-ink-label)' }}>
                     {hourLabel(h.hour)} · {money(h.net)} ({h.pct.toFixed(0)}% of the week)
                   </div>
                 )}
                 <div className="w-full rounded-t"
-                  style={{ height: `${hpx}px`, boxSizing: 'border-box', ...(isPeak ? PINNED_STYLE : { background: isActive ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.12)' }) }} />
+                  style={{ height: `${hpx}px`, boxSizing: 'border-box', ...(isPeak ? PINNED_STYLE : { background: isActive ? 'var(--color-ink-muted)' : 'var(--tint-neutral-strong)' }) }} />
                 <div className="text-[9px] leading-none tabular-nums" style={{ color: 'var(--color-ink-muted)' }}>{hourLabel(h.hour)}</div>
               </div>
             );
@@ -192,7 +192,7 @@ export default function WeeklyFlashCard({ data, extras }: { data: WeeklyFlashDat
       {/* HERO */}
       <div>
         <div className="rounded-2xl px-4 flex items-center justify-between gap-3"
-          style={{ minHeight: '62px', background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+          style={{ minHeight: '62px', background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
           <div className="flex flex-col gap-1 py-2">
             <div className="flex items-baseline gap-2">
               <span className="font-bold tabular-nums leading-none" style={{ fontSize: '28px', color: 'var(--color-ink-label)' }}>{money(week.net)}</span>
@@ -212,11 +212,11 @@ export default function WeeklyFlashCard({ data, extras }: { data: WeeklyFlashDat
       {/* BEST / WORST DAY */}
       {week.best && week.worst && (
         <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl px-3 flex flex-col justify-center" style={{ minHeight: '62px', background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+            <div className="rounded-2xl px-3 flex flex-col justify-center" style={{ minHeight: '62px', background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
               <div className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>Best day</div>
               <div className="text-sm font-bold" style={{ color: GREEN }}>{week.best.weekday} · {money(week.best.net)}</div>
             </div>
-            <div className="rounded-2xl px-3 flex flex-col justify-center" style={{ minHeight: '62px', background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+            <div className="rounded-2xl px-3 flex flex-col justify-center" style={{ minHeight: '62px', background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
               <div className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>Worst day</div>
               <div className="text-sm font-bold" style={{ color: 'var(--color-ink-label)' }}>{week.worst.weekday} · {money(week.worst.net)}</div>
             </div>
@@ -249,7 +249,7 @@ export default function WeeklyFlashCard({ data, extras }: { data: WeeklyFlashDat
           : Math.abs(cd.week) < CD_TOLERANCE ? GREEN : cd.week < 0 ? RED : AMBER;
         return (
           <div className="flex items-center justify-between rounded-2xl px-3"
-            style={{ minHeight: '62px', background: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.8)' }}>
+            style={{ minHeight: '62px', background: 'var(--surface-inset)', border: '1px solid var(--line-light)' }}>
             <div className="flex items-center gap-2">
               <Circle size={10} strokeWidth={2.5} aria-hidden fill={dot(wkCol) || 'none'} style={{ display: 'block', flexShrink: 0, color: dot(wkCol) || 'var(--color-ink-muted)' }} />
               <span className="text-xs font-semibold" style={{ color: 'var(--color-ink-label)' }}>***</span>

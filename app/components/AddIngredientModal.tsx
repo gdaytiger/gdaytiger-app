@@ -181,20 +181,20 @@ export default function AddIngredientModal({
   if (!open) return null;
 
   const inputCls = 'w-full text-sm px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all';
-  const inputStyle = { background: 'rgba(0,0,0,0.03)', border: '1px solid rgba(0,0,0,0.1)' } as const;
+  const inputStyle = { background: 'var(--tint-neutral)', border: '1px solid var(--line-neutral)' } as const;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)' }}
+      style={{ background: 'var(--scrim)', backdropFilter: 'blur(4px)' }}
       onClick={onClose}
     >
       <div
         className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
-        style={{ border: '1px solid rgba(0,0,0,0.08)' }}
+        style={{ border: '1px solid var(--line-neutral)' }}
         onClick={e => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: 'rgba(0,0,0,0.06)' }}>
+        <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--line-neutral)' }}>
           <div>
             <h2 className="text-base font-bold text-gray-800">Add Supplier Ingredient</h2>
             <p className="text-xs text-gray-500 mt-0.5">Type what you bought — we&rsquo;ll find a price in your recent invoices.</p>
@@ -260,8 +260,8 @@ export default function AddIngredientModal({
                       title={m.line}
                       className={`rounded-lg px-3 py-2 transition-colors ${matches.length > 1 ? 'cursor-pointer' : ''}`}
                       style={{
-                        background: selectedIdx === idx ? 'rgba(251,205,173,0.35)' : 'rgba(0,0,0,0.03)',
-                        border: selectedIdx === idx ? '1px solid var(--color-brand-peach)' : '1px solid rgba(0,0,0,0.08)',
+                        background: selectedIdx === idx ? 'var(--color-brand-peach)' : 'var(--tint-neutral)',
+                        border: selectedIdx === idx ? '1px solid var(--color-brand-peach)' : '1px solid var(--line-neutral)',
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">

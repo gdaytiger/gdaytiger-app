@@ -15,7 +15,7 @@ type Data = { reviews: GoogleReviewsPayload | null; menu: MenuSyncPayload | null
 const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
 // Default TigerOS tile: 62px min height, rounded-2xl.
 const TILE_H = '62px';
-const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px', minHeight: TILE_H };
+const box: React.CSSProperties = { background: 'var(--surface-inset)', borderRadius: '16px', padding: '12px 14px', minHeight: TILE_H };
 const muted: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', color: 'var(--color-ink-muted)' };
 const btn: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
 const ghost: React.CSSProperties = glassButtonStyle;
@@ -49,7 +49,7 @@ function InfoTile({ info, className, style, children }: { info?: string; classNa
       onClick={info ? (e) => { if ((e.target as HTMLElement).closest('button,input,textarea')) return; setOpen(o => !o); } : undefined}>
       {info && open && (
         <div className="absolute z-20 pointer-events-none rounded-lg px-2 py-1 text-[10px] font-semibold leading-snug"
-          style={{ bottom: 'calc(100% + 4px)', left: '12px', maxWidth: '320px', background: 'rgba(255,255,255,0.95)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)', color: 'var(--color-ink-label)' }}>
+          style={{ bottom: 'calc(100% + 4px)', left: '12px', maxWidth: '320px', background: 'var(--surface-solid)', border: '1px solid var(--color-brand-peach)', boxShadow: 'var(--glass-shadow)', color: 'var(--color-ink-label)' }}>
           {info}
         </div>
       )}
@@ -262,7 +262,7 @@ export default function GoogleReviewsCard({ active, onCount }: { active: boolean
                 onChange={e => setDrafts(prev => ({ ...prev, [r.name]: e.target.value }))}
                 rows={Math.min(6, Math.max(2, Math.ceil(text.length / 60)))}
                 className="w-full text-sm rounded-xl px-3 py-2 normal-case focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)]"
-                style={{ background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(0,0,0,0.1)' }}
+                style={{ background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' }}
                 aria-label={`Reply to ${r.reviewer}`}
               />
               <input
@@ -270,7 +270,7 @@ export default function GoogleReviewsCard({ active, onCount }: { active: boolean
                 onChange={e => setNotes(prev => ({ ...prev, [r.name]: e.target.value }))}
                 placeholder="NOTE FOR A REDRAFT — GENERAL PREFERENCES ARE REMEMBERED"
                 className="w-full text-xs rounded-xl px-3 py-2 normal-case focus:outline-none"
-                style={{ background: 'rgba(255,255,255,0.6)', border: '1px solid rgba(0,0,0,0.06)' }}
+                style={{ background: 'var(--surface-inset)', border: '1px solid var(--line-neutral)' }}
               />
               <div className="flex gap-2 flex-wrap">
                 <button style={btn} disabled={!!busy || !text.trim()} onClick={() => act({ action: 'reply', reviewName: r.name, comment: text }, r.name, `Reply posted to ${r.reviewer} ✓`)}>{busy === r.name ? 'Posting…' : 'Post reply'}</button>
@@ -313,13 +313,13 @@ export default function GoogleReviewsCard({ active, onCount }: { active: boolean
                       ? <img src={ph.thumb} alt={ph.name} className="w-full h-full object-cover" />
                       : <span className="text-[10px] p-1 block">{ph.name}</span>}
                   </button>
-                  {on && <span className="absolute top-1.5 left-1.5 text-[11px] font-bold rounded-full px-1.5" style={{ background: 'var(--color-brand-peach)', color: '#333' }}>✓</span>}
+                  {on && <span className="absolute top-1.5 left-1.5 text-[11px] font-bold rounded-full px-1.5" style={{ background: 'var(--color-brand-peach)', color: 'var(--color-ink-strong)' }}>✓</span>}
                   {ph.tag && (
-                    <span className="absolute bottom-1.5 left-1.5 text-[9px] font-bold uppercase tracking-wider rounded-full px-2 py-0.5" style={{ background: 'rgba(255,255,255,0.85)', color: 'var(--color-ink-label)' }}>
+                    <span className="absolute bottom-1.5 left-1.5 text-[9px] font-bold uppercase tracking-wider rounded-full px-2 py-0.5" style={{ background: 'var(--surface-raised)', color: 'var(--color-ink-label)' }}>
                       {PHOTO_TAGS.find(t => t.key === ph.tag)?.label ?? ph.tag}
                     </span>
                   )}
-                  <button onClick={() => hidePhoto(ph.id)} className="absolute top-1.5 right-1.5 text-[11px] font-bold rounded-full w-5 h-5 leading-5 text-center" style={{ background: 'rgba(255,255,255,0.85)', color: 'var(--color-ink-label)' }} aria-label={`Never show ${ph.name}`}>×</button>
+                  <button onClick={() => hidePhoto(ph.id)} className="absolute top-1.5 right-1.5 text-[11px] font-bold rounded-full w-5 h-5 leading-5 text-center" style={{ background: 'var(--surface-raised)', color: 'var(--color-ink-label)' }} aria-label={`Never show ${ph.name}`}>×</button>
                 </div>
               );
             })}
@@ -352,7 +352,7 @@ export default function GoogleReviewsCard({ active, onCount }: { active: boolean
           {data!.rules!.map(r => (
             <div key={r.id} className="flex items-start justify-between gap-2 text-sm">
               <span>{r.text}</span>
-              <button onClick={() => act({ action: 'ruleDelete', ruleId: r.id }, `rule:${r.id}`, 'Rule removed')} disabled={!!busy} className="text-[11px] font-bold rounded-full w-5 h-5 leading-5 text-center shrink-0" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-ink-label)' }} aria-label={`Remove rule: ${r.text}`}>×</button>
+              <button onClick={() => act({ action: 'ruleDelete', ruleId: r.id }, `rule:${r.id}`, 'Rule removed')} disabled={!!busy} className="text-[11px] font-bold rounded-full w-5 h-5 leading-5 text-center shrink-0" style={{ background: 'var(--tint-neutral)', color: 'var(--color-ink-label)' }} aria-label={`Remove rule: ${r.text}`}>×</button>
             </div>
           ))}
         </div>

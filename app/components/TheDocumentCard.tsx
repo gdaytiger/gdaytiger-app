@@ -36,8 +36,8 @@ const guessCategory = (name: string) =>
   : 'Other';
 
 const label: React.CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-ink-label)' };
-const box: React.CSSProperties = { background: 'rgba(255,255,255,0.55)', borderRadius: '16px', padding: '12px 14px' };
-const input: React.CSSProperties = { background: 'rgba(255,255,255,0.85)', border: '1px solid rgba(0,0,0,0.08)' };
+const box: React.CSSProperties = { background: 'var(--surface-inset)', borderRadius: '16px', padding: '12px 14px' };
+const input: React.CSSProperties = { background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' };
 const inputClass = 'text-sm px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] text-gray-800';
 const chip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyle, ...glassButtonActiveStyle } : glassButtonStyle);
 const BTN_PRIMARY: React.CSSProperties = { ...glassButtonStyle, ...glassButtonPrimaryStyle };
@@ -67,7 +67,7 @@ function ItemSearch({ catalogue, value, onChange, onPick }: {
           placeholder="SEARCH ITEM" className="w-full bg-transparent text-sm py-2 uppercase focus:outline-none text-gray-800" />
       </div>
       {focused && hits.length > 0 && (
-        <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.97)', border: '1px solid rgba(0,0,0,0.08)', boxShadow: 'var(--glass-shadow)' }}>
+        <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl overflow-hidden" style={{ background: 'var(--surface-solid)', border: '1px solid var(--line-neutral)', boxShadow: 'var(--glass-shadow)' }}>
           {hits.map(h => (
             <button key={h.name} type="button" onMouseDown={e => { e.preventDefault(); onPick(h); setFocused(false); }}
               className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[color:var(--glass-fill-selected)]">
@@ -353,9 +353,9 @@ function DocumentPart({ data, run, reload }: { data: Data; run: (fn: () => Promi
     if (r.kind === 'Settlement') {
       return (
         <div key={r.id} onClick={() => setEditing(r.id)} className="flex items-center gap-2 px-3 py-2 cursor-pointer">
-          <div className="flex-1 h-px" style={{ background: 'rgba(0,0,0,0.08)' }} />
+          <div className="flex-1 h-px" style={{ background: 'var(--line-neutral)' }} />
           <span style={{ ...label, color: 'var(--color-success)' }}>SETTLED {money(r.unitPrice)} · {shortDate(r.date)}</span>
-          <div className="flex-1 h-px" style={{ background: 'rgba(0,0,0,0.08)' }} />
+          <div className="flex-1 h-px" style={{ background: 'var(--line-neutral)' }} />
         </div>
       );
     }
@@ -410,7 +410,7 @@ function DocumentPart({ data, run, reload }: { data: Data; run: (fn: () => Promi
           ))}
         </div>
         {lines.map(l => (
-          <div key={l.key} className="grid gap-2 items-center rounded-2xl overflow-hidden" style={{ gridTemplateColumns: '84px minmax(0,1fr) 84px', background: 'rgba(255,255,255,0.55)', height: `${TILE_H}px` }}>
+          <div key={l.key} className="grid gap-2 items-center rounded-2xl overflow-hidden" style={{ gridTemplateColumns: '84px minmax(0,1fr) 84px', background: 'var(--surface-inset)', height: `${TILE_H}px` }}>
             <MiniCounter count={countOf(l, 'GDT')} onChange={n => setCount(l, 'GDT', n)} who={`G'Day: ${l.item}`} by={l.per ?? 1} />
             <div className="flex flex-col items-center gap-0.5 min-w-0 text-center">
               <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-gray-800 uppercase min-w-0 leading-tight max-w-full" style={{ fontFamily: 'var(--font-display)' }}>
@@ -595,7 +595,7 @@ function CleanPart({ data, run, reload }: { data: Data; run: (fn: () => Promise<
           const isEggs = n === EGGS;
           const by = isEggs && eggPack === 'box' ? 15 : 1;
           return (
-            <div key={n} className="grid gap-2 items-center rounded-2xl overflow-hidden" style={{ gridTemplateColumns: '84px minmax(0,1fr) 84px', background: 'rgba(255,255,255,0.55)', height: `${TILE_H}px` }}>
+            <div key={n} className="grid gap-2 items-center rounded-2xl overflow-hidden" style={{ gridTemplateColumns: '84px minmax(0,1fr) 84px', background: 'var(--surface-inset)', height: `${TILE_H}px` }}>
               <MiniCounter count={countOf(n, 'GDT')} onChange={c => setCount(n, 'GDT', c)} who={`G'Day borrowed: ${n}`} by={by} />
               <div className="flex flex-col items-center gap-0.5 min-w-0 text-center">
                 <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-gray-800 uppercase min-w-0 leading-tight max-w-full" style={{ fontFamily: 'var(--font-display)' }}>
