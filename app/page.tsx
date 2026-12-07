@@ -23,7 +23,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import type { RosterCheckData } from './components/RosterCheckCard'; // Roster Check now lives in the Calendar widget (roster mode)
-import CalendarCard, { EventForm, EVENT_MIME, startEventDrag, type AddedEvent, eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
+import CalendarCard, { EventForm, FIELD_CLS, FIELD_STYLE, EVENT_MIME, startEventDrag, type AddedEvent, eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -1091,18 +1091,21 @@ const RECURRENCE_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
 ] as const;
 
-// Small pop-up anchored to the button that opened it (e.g. a Week Ahead day's + or calendar
-// icon). Rendered into <body> so nothing clips it, above the widget window. Opens below the
-// button, or above it near the bottom of the screen; closes on Escape or a click outside.
-function Popover({ anchor, width, onClose, children }: { anchor: HTMLElement; width: number; onClose: () => void; children: React.ReactNode }) {
+// Small pop-up opened from a button (e.g. a Week Ahead day's + or calendar icon). Every one
+// looks the same: a title bar (drag it to move the pop-up, ✕ to close), then the form.
+// Rendered into <body> so nothing clips it, above the widget window. Opens below the button,
+// or above it near the bottom of the screen; closes on Escape or a click outside.
+const POPOVER_W = 440;
+function Popover({ anchor, title, onClose, children }: { anchor: HTMLElement; title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos] = useState(() => {
+  const [pos, setPos] = useState(() => {
     const r = anchor.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
-    const w = Math.min(width, vw - 16);
+    const w = Math.min(POPOVER_W, vw - 16);
     const left = Math.min(Math.max(r.right - w, 8), vw - w - 8);
     const above = r.bottom > vh * 0.6;
-    return above ? { left, w, bottom: vh - r.top + 8, maxH: r.top - 16 } : { left, w, top: r.bottom + 8, maxH: vh - r.bottom - 16 };
+    return { left, w, top: above ? undefined : r.bottom + 8, bottom: above ? vh - r.top + 8 : undefined, maxH: above ? r.top - 16 : vh - r.bottom - 16 };
   });
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
@@ -1114,12 +1117,34 @@ function Popover({ anchor, width, onClose, children }: { anchor: HTMLElement; wi
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [anchor, onClose]);
+
+  // Drag by the title bar. Once moved it's placed by its top edge, kept on screen.
+  const onBarDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    const r = ref.current!.getBoundingClientRect();
+    drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onBarMove = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d || !ref.current) return;
+    const vw = window.innerWidth, vh = window.innerHeight, h = ref.current.offsetHeight;
+    const left = Math.min(Math.max(e.clientX - d.dx, 8), vw - pos.w - 8);
+    const top = Math.min(Math.max(e.clientY - d.dy, 8), vh - 44);
+    setPos(p => ({ ...p, left, top, bottom: undefined, maxH: Math.max(vh - top - 16, Math.min(h, 200)) }));
+  };
+  const onBarUp = () => { drag.current = null; };
+
   return createPortal(
-    <div ref={ref} role="dialog" className="rounded-2xl p-3 no-scrollbar"
+    <div ref={ref} role="dialog" aria-label={title} className="rounded-2xl flex flex-col"
       onClick={e => e.stopPropagation()}
       style={{ ...glassStrongStyle, background: 'var(--surface-solid)', position: 'fixed', zIndex: 60, left: pos.left, width: pos.w,
-        top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH, overflowY: 'auto' }}>
-      {children}
+        top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}>
+      <div onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp}
+        title="Drag to move" className="flex items-center gap-2 px-3 pt-3 pb-2 shrink-0 select-none" style={{ cursor: 'grab', touchAction: 'none' }}>
+        <span className="flex-1 min-w-0 truncate text-xs font-bold tracking-widest uppercase" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>{title}</span>
+        <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+      </div>
+      <div className="px-3 pb-3 overflow-y-auto no-scrollbar">{children}</div>
     </div>,
     document.body,
   );
@@ -1187,27 +1212,24 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdd
       </div>
 
       {popup?.kind === 'task' && (
-        <Popover anchor={popup.anchor} width={380} onClose={close}>
+        <Popover anchor={popup.anchor} title={`ADD TASK · ${dayName}`} onClose={close}>
           <div className="flex flex-col gap-2">
-            <div className="text-xs font-bold tracking-widest uppercase" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>ADD TASK · {dayName}</div>
-            <div className="flex items-center gap-2">
-              <input autoFocus value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); }} placeholder="NEW TASK"
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
-                style={{ fontSize: 16, background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' }} />
-              <button onClick={submit} disabled={!taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>ADD</button>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <input autoFocus value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); }} placeholder="NEW TASK" aria-label="New task"
+              className={`w-full ${FIELD_CLS}`} style={FIELD_STYLE} />
+            <div className="flex items-center gap-2 flex-wrap">
               {RECURRENCE_OPTIONS.map(opt => (
                 <button key={opt.value} onClick={() => setRecurrence(opt.value)} style={btnChip(recurrence === opt.value)}>{opt.label}</button>
               ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={submit} disabled={!taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>ADD TASK</button>
             </div>
           </div>
         </Popover>
       )}
       {popup?.kind === 'event' && onEventAdded && (
-        <Popover anchor={popup.anchor} width={440} onClose={close}>
-          <div className="text-xs font-bold tracking-widest uppercase mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>ADD EVENT · {dayName}</div>
-          <EventForm date={shift.date} onCancel={close} onAdded={() => { close(); onEventAdded(); }} />
+        <Popover anchor={popup.anchor} title={`ADD EVENT · ${dayName}`} onClose={close}>
+          <EventForm bare date={shift.date} onCancel={close} onAdded={() => { close(); onEventAdded(); }} />
         </Popover>
       )}
     </div>

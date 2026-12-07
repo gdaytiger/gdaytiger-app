@@ -580,9 +580,14 @@ function MoveBar({ event, onMove, onCancel }: { event: CalendarEvent; onMove: (t
 }
 
 export type AddedEvent = { title: string; date: string; allDay: boolean; start?: string; end?: string };
+// One look for every field in the add pop-ups (task and event): same height, padding, text size
+// (16px on phones so iPhone doesn't zoom, 14px from sm up), same edge and focus ring.
+export const FIELD_CLS = 'min-w-0 h-[34px] px-3 rounded-lg uppercase text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all';
+export const FIELD_STYLE: React.CSSProperties = { background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' };
 // Also used under a To Do task ("+ ADD EVENT" in its subtasks) — see AddSubtaskRow in page.tsx.
-export function EventForm({ date: dayOpen, onCancel, onAdded }: {
+export function EventForm({ date: dayOpen, onCancel, onAdded, bare }: {
   date: string; onCancel: () => void; onAdded: (e: AddedEvent) => void;
+  bare?: boolean; // inside a pop-up: no tile of its own and no ✕ (the pop-up has them)
 }) {
   const [sentence, setSentence] = useState('');
   const [reading, setReading] = useState(false);
@@ -635,10 +640,10 @@ export function EventForm({ date: dayOpen, onCancel, onAdded }: {
     }
   };
 
-  const field: React.CSSProperties = { background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' };
-  const fieldCls = 'min-w-0 text-sm px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all';
+  const field = FIELD_STYLE;
+  const fieldCls = FIELD_CLS;
   return (
-    <div className="rounded-2xl flex flex-col gap-2 p-3" style={{ ...glassTileStyle }}>
+    <div className={bare ? 'flex flex-col gap-2' : 'rounded-2xl flex flex-col gap-2 p-3'} style={bare ? undefined : { ...glassTileStyle }}>
       <div className="flex items-center gap-2">
         <input value={sentence} onChange={e => setSentence(e.target.value)} autoFocus disabled={saving || reading}
           onKeyDown={e => { if (e.key === 'Enter') fillIn(); if (e.key === 'Escape') onCancel(); }}
@@ -647,7 +652,7 @@ export function EventForm({ date: dayOpen, onCancel, onAdded }: {
           style={{ ...glassButtonStyle, display: 'flex', alignItems: 'center', gap: '4px' }}>
           <Sparkles size={13} strokeWidth={2.25} aria-hidden />{reading ? 'READING…' : 'FILL IN'}
         </button>
-        <button onClick={onCancel} aria-label="Cancel" disabled={saving} className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
+        {!bare && <button onClick={onCancel} aria-label="Cancel" disabled={saving} className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>}
       </div>
       <div className="flex items-center gap-2">
         <input value={title} onChange={e => setTitle(e.target.value)} disabled={saving}
