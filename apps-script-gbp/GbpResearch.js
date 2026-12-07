@@ -66,26 +66,25 @@ function rrAnalyse_(reviews) {
     'Find the patterns. Count how many reviews mention each theme. Quotes must be copied exactly',
     'from a review (a few words to one sentence). Only include items actually named in the reviews.',
     'Use Australian English. Up to 4 praise themes (most mentioned first), up to 3 complaint',
-    'themes (an empty list if there are none), up to 5 items. Report with the save_findings tool.',
+    'themes (an empty list if there are none), up to 5 items.',
     '',
     list
   ].join('\n');
 
-  // A forced tool call returns structured input, so quotes inside review text can't break the JSON.
-  var theme = { type: 'object', properties: { theme: { type: 'string' }, count: { type: 'integer' }, quote: { type: 'string', description: 'exact words from one review' } }, required: ['theme', 'count', 'quote'] };
-  var tool = {
-    name: 'save_findings',
-    description: 'Save the patterns found in the reviews.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        summary: { type: 'string', description: 'one sentence: what stands out this period' },
-        praise: { type: 'array', items: theme },
-        complaints: { type: 'array', items: theme },
-        items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, mentions: { type: 'integer' }, sentiment: { type: 'string', enum: ['positive', 'mixed', 'negative'] } }, required: ['name', 'mentions', 'sentiment'] } },
-        postIdea: { type: 'string', description: 'one Instagram post idea that uses what customers love, in one sentence' }
-      },
-      required: ['summary', 'praise', 'complaints', 'items', 'postIdea']
+  // Structured outputs (output_config.format) guarantee valid JSON matching this schema, so quotes
+  // inside review text can't break it. (Opus 5.5 rejects forced tool calls, so no tool_choice.)
+  var theme = { type: 'object', additionalProperties: false, required: ['theme', 'count', 'quote'],
+    properties: { theme: { type: 'string' }, count: { type: 'integer' }, quote: { type: 'string', description: 'exact words from one review' } } };
+  var schema = {
+    type: 'object', additionalProperties: false,
+    required: ['summary', 'praise', 'complaints', 'items', 'postIdea'],
+    properties: {
+      summary: { type: 'string', description: 'one sentence: what stands out this period' },
+      praise: { type: 'array', items: theme },
+      complaints: { type: 'array', items: theme },
+      items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'mentions', 'sentiment'],
+        properties: { name: { type: 'string' }, mentions: { type: 'integer' }, sentiment: { type: 'string', enum: ['positive', 'mixed', 'negative'] } } } },
+      postIdea: { type: 'string', description: 'one Instagram post idea that uses what customers love, in one sentence' }
     }
   };
 
@@ -93,15 +92,17 @@ function rrAnalyse_(reviews) {
     method: 'post',
     contentType: 'application/json',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: RR_MODEL, max_tokens: 2000, tools: [tool], tool_choice: { type: 'tool', name: 'save_findings' },
+    // max_tokens covers Opus 5.5's thinking as well as the answer.
+    payload: JSON.stringify({ model: RR_MODEL, max_tokens: 8000,
+      output_config: { format: { type: 'json_schema', schema: schema } },
       messages: [{ role: 'user', content: prompt }] }),
     muteHttpExceptions: true
   });
   if (res.getResponseCode() !== 200) throw new Error('Anthropic ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
   var body = JSON.parse(res.getContentText());
-  var call = (body.content || []).filter(function (c) { return c.type === 'tool_use'; })[0];
-  if (!call) throw new Error('Claude returned no findings (stop_reason ' + body.stop_reason + ').');
-  var out = call.input || {};
+  if (body.stop_reason !== 'end_turn') throw new Error('Claude stopped early (' + body.stop_reason + ') — no findings saved.');
+  var text = (body.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
+  var out = JSON.parse(text);
   return {
     summary: String(out.summary || ''),
     praise: (out.praise || []).slice(0, 4),
