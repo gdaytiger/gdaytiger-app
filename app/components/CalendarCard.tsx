@@ -568,8 +568,10 @@ function MoveBar({ event, onMove, onCancel }: { event: CalendarEvent; onMove: (t
   );
 }
 
-function EventForm({ date: dayOpen, onCancel, onAdded }: {
-  date: string; onCancel: () => void; onAdded: () => void;
+export type AddedEvent = { title: string; date: string; allDay: boolean; start?: string; end?: string };
+// Also used under a To Do task ("+ ADD EVENT" in its subtasks) — see AddSubtaskRow in page.tsx.
+export function EventForm({ date: dayOpen, onCancel, onAdded }: {
+  date: string; onCancel: () => void; onAdded: (e: AddedEvent) => void;
 }) {
   const [sentence, setSentence] = useState('');
   const [reading, setReading] = useState(false);
@@ -614,7 +616,7 @@ function EventForm({ date: dayOpen, onCancel, onAdded }: {
         body: JSON.stringify({ date, title: title.trim(), allDay, start: allDay ? undefined : start, end: allDay ? undefined : end, location: location.trim() || undefined }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || 'Couldn’t add the event');
-      onAdded();
+      onAdded({ title: title.trim(), date, allDay, start: allDay ? undefined : start, end: allDay ? undefined : end });
     } catch (e) {
       // It may still have been made if Google was just slow — say so, so it isn't added twice.
       setError(`${(e as Error).message}. Check Google Calendar before trying again.`);

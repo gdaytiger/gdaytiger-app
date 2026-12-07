@@ -22,7 +22,7 @@ import Greeting from './components/Greeting';
 import WeatherLine from './components/WeatherLine';
 import WeeklyFlashCard, { type WeeklyFlashData, type FlashExtrasData } from './components/WeeklyFlashCard';
 import type { RosterCheckData } from './components/RosterCheckCard'; // Roster Check now lives in the Calendar widget (roster mode)
-import CalendarCard, { eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
+import CalendarCard, { EventForm, type AddedEvent, eventWhen, eventOver, eventOrder, calendarColours, type CalendarData, type CalendarEvent } from './components/CalendarCard';
 import { VERSION, UPDATED, COMMITS } from './lib/version';
 import { glassTileStyle, glassStrongStyle, glassDangerStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle, glassSelectedStyle } from './lib/theme';
 import { melbNowDate } from '@/app/lib/melbTime';
@@ -854,19 +854,48 @@ function SortableWrapper({ id, children }: { id: string; children: React.ReactNo
   );
 }
 
-// Tile-sized "+ Add subtask" row for a pinned "ongoing project" — same rounded-2xl /
-// glassTileStyle / 62px recipe as CheckItem, so it sits flush as a sibling tile below
+// A subtask that is an event: "TITLE — WED 10 DEC, 7PM" (or "ALL DAY").
+function eventSubtaskText(e: AddedEvent): string {
+  const day = new Date(`${e.date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Australia/Melbourne' });
+  const t = (hm?: string) => {
+    if (!hm) return '';
+    const [h, m] = hm.split(':').map(Number);
+    return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'AM' : 'PM'}`;
+  };
+  const when = e.allDay ? 'ALL DAY' : e.end ? `${t(e.start)}–${t(e.end)}` : t(e.start);
+  return `${e.title} — ${day.replace(/,/g, '')}, ${when}`.toUpperCase();
+}
+
+// Tile-sized "+ Add subtask" / "+ Add event" rows under a task — same rounded-2xl /
+// glassTileStyle / 62px recipe as CheckItem, so they sit flush as sibling tiles below
 // the checklist rather than looking like a squeezed-in inline form.
-function AddSubtaskRow({ onAdd }: { onAdd: (text: string) => void }) {
+// "+ Add event" opens the Calendar widget's event form: the event goes into Google Calendar
+// (so it also shows on its own day) and is saved under the task as a subtask with its day and time.
+function AddSubtaskRow({ onAdd, date, onEventAdded }: { onAdd: (text: string) => void; date: string; onEventAdded?: () => void }) {
   const [adding, setAdding] = useState(false);
+  const [addingEvent, setAddingEvent] = useState(false);
   const [text, setText] = useState('');
   const submit = () => { if (text.trim()) { onAdd(text.trim()); setText(''); setAdding(false); } };
+  if (addingEvent) {
+    return (
+      <EventForm date={date} onCancel={() => setAddingEvent(false)}
+        onAdded={e => { setAddingEvent(false); onAdd(eventSubtaskText(e)); onEventAdded?.(); }} />
+    );
+  }
   if (!adding) {
     return (
-      <div onClick={() => setAdding(true)} role="button"
-        className="rounded-2xl cursor-pointer flex items-center px-3"
-        style={{ minHeight: '62px', ...glassTileStyle }}>
-        <span className="text-sm text-gray-400 uppercase">+ Add subtask</span>
+      <div className="grid grid-cols-2 gap-2">
+        <div onClick={() => setAdding(true)} role="button"
+          className="rounded-2xl cursor-pointer flex items-center px-3"
+          style={{ minHeight: '62px', ...glassTileStyle }}>
+          <span className="text-sm text-gray-400 uppercase">+ Add subtask</span>
+        </div>
+        <div onClick={() => setAddingEvent(true)} role="button"
+          className="rounded-2xl cursor-pointer flex items-center gap-2 px-3"
+          style={{ minHeight: '62px', ...glassTileStyle }}>
+          <CalendarClock size={15} strokeWidth={2} aria-hidden className="shrink-0" style={{ color: 'var(--color-ink-muted)' }} />
+          <span className="text-sm text-gray-400 uppercase">+ Add event</span>
+        </div>
       </div>
     );
   }
@@ -3398,7 +3427,7 @@ export default function Home() {
                                   <CheckItem key={s.id} id={s.id} text={s.text} checked={s.checked} rawText={s.text}
                                     onChange={(sid, schecked) => toggleTaskSubtask(task.id, sid, schecked)} />
                                 ))}
-                                <AddSubtaskRow onAdd={t => handleAddSubtaskToTask(task.id, t, task.isRecurring && !task.isSticky ? (selectedDate ?? todayStr) : undefined)} />
+                                <AddSubtaskRow date={selectedDate ?? todayStr} onEventAdded={reloadCalendar} onAdd={t => handleAddSubtaskToTask(task.id, t, task.isRecurring && !task.isSticky ? (selectedDate ?? todayStr) : undefined)} />
                               </>
                             )}
                           </div>
@@ -3437,7 +3466,7 @@ export default function Home() {
                                     <CheckItem key={s.id} id={s.id} text={s.text} checked={s.checked} rawText={s.text}
                                       onChange={(sid, schecked) => toggleTaskSubtask(task.id, sid, schecked)} />
                                   ))}
-                                  <AddSubtaskRow onAdd={t => handleAddSubtaskToTask(task.id, t)} />
+                                  <AddSubtaskRow date={selectedDate ?? todayStr} onEventAdded={reloadCalendar} onAdd={t => handleAddSubtaskToTask(task.id, t)} />
                                 </>
                               )}
                             </div>
@@ -3461,7 +3490,7 @@ export default function Home() {
                                     onContextSave={handleContextSave}
                                   />
                                 ))}
-                                <AddSubtaskRow onAdd={t => handleAddSubtaskToPinned(task.projectId!, t)} />
+                                <AddSubtaskRow date={selectedDate ?? todayStr} onEventAdded={reloadCalendar} onAdd={t => handleAddSubtaskToPinned(task.projectId!, t)} />
                               </>
                             )}
                           </div>
