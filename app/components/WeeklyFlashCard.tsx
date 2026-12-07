@@ -23,10 +23,21 @@ export type WeeklyFlashData = {
   week: WeekMetrics;
   prevWeek: WeekMetrics;
   salesWoW: number | null;
-  grossMargin: { pct: number; month?: string; source: string };
+  // Gross margin three ways (see app/api/weekly-flash/route.ts): RECIPE (what it should be, the
+  // featured week), INVOICES (supplier invoices vs sales, last 4 weeks — closest to actual), and
+  // the GAP between them (4-week invoice GM − 4-week recipe GM). Xero 3-month is the fallback.
+  grossMargin: {
+    pct: number | null;
+    recipe: { pct: number | null; coverage: number | null; prevPct: number | null } | null;
+    xero: { pct: number; label: string } | null;
+    invoices: { pct: number; recipe4: number | null; purchases: number; sales: number; from: string; to: string;
+      topSuppliers: { name: string; exGst: number }[]; flagged: number } | null;
+    gap: number | null; gapBasis: 'invoices' | 'xero' | null;
+  };
   zones: { grossMargin: [number, number]; labour: [number, number] };
   scorecard: {
-    grossMargin: { value: number; verdict: string | null };
+    grossMargin: { value: number | null; verdict: string | null };
+    gmGap?: { value: number | null; verdict: string | null };
     labour: { value: number | null; verdict: string | null };
     salesTrend: { value: number | null; verdict: string | null };
   };
@@ -180,12 +191,37 @@ export default function WeeklyFlashCard({ data, extras }: { data: WeeklyFlashDat
   const wowCol = wow == null ? 'var(--color-ink-muted)' : (wow >= 0 ? GREEN : RED);
   const wowArrow = wow == null ? '' : (wow >= 0 ? '▲' : '▼');
 
-  const gmCol = scorecard.grossMargin.verdict === 'below' ? RED : GREEN;
+  const [gmLo, gmHi] = zones.grossMargin;
+  const zoneCol = (p: number | null | undefined) => (p == null ? 'var(--color-ink-muted)' : p < gmLo ? RED : GREEN);
+  const pct1 = (p: number | null | undefined) => (p == null ? '—' : `${p.toFixed(1)}%`);
+  const gm = grossMargin;
+  const recipePct = gm.recipe?.pct ?? null;
+  const gmCol = zoneCol(gm.pct);
+  const inv = gm.invoices;
+  const invCol = zoneCol(inv?.pct);
+  const gapV = scorecard.gmGap?.verdict ?? null;
+  const gapCol = gapV === 'in' ? GREEN : gapV === 'leak' ? RED : gapV === 'watch' || gapV === 'check' ? AMBER : 'var(--color-ink-muted)';
+  const gapText = gm.gap == null ? '—' : `${gm.gap > 0 ? '+' : gm.gap < 0 ? '−' : ''}${Math.abs(gm.gap).toFixed(1)} pts`;
+  const recipeInfo = recipePct != null
+    ? `Recipe GM: Square sales for the week ending ${auDate(week.end)} × each item's recipe cost (Costings sheet, incl. 10% wastage), ex-GST.`
+      + (gm.recipe?.coverage != null ? ` Covers ${gm.recipe.coverage}% of sales — items without a costing are left out.` : '')
+      + (gm.recipe?.prevPct != null ? ` Week before: ${gm.recipe.prevPct}%.` : '')
+      + ' What margin should be — not actual.'
+    : gm.xero ? `No recipe figure for this week — showing Xero gross margin, ${gm.xero.label} (rolling 3 months).` : 'No gross margin figure yet.';
+  const invInfo = inv
+    ? `Invoice GM: supplier invoices ${money(inv.purchases)} vs net sales ${money(inv.sales)}, ${auDate(inv.from)}–${auDate(inv.to)}, ex-GST, by invoice date. Closest to actual.`
+      + (inv.topSuppliers.length ? ` Biggest: ${inv.topSuppliers.map(t => `${t.name} ${money(t.exGst)}`).join(', ')}.` : '')
+      + (inv.flagged ? ` ${inv.flagged} invoice${inv.flagged > 1 ? 's' : ''} flagged in the ledger.` : '')
+    : 'Invoice GM needs 4 full weeks of supplier invoices in the Purchase Ledger.';
+  const gapInfo = gm.gapBasis === 'invoices'
+    ? `Invoice GM (${pct1(inv?.pct)}) − recipe GM over the same 4 weeks (${pct1(inv?.recipe4)}). −4 to +2 pts is normal. Below −4: waste, comps or portions. Above +2: invoices missing from Drive, or costings set too high.`
+    : gm.gapBasis === 'xero'
+      ? `Xero gross margin (${gm.xero?.label}, ${pct1(gm.xero?.pct)}) − this week's recipe GM, until 4 weeks of invoices are in. −4 to +2 pts is normal.`
+      : 'Gap shows once there are both recipe and invoice (or Xero) figures.';
   const labVerdict = scorecard.labour.verdict;
   const labCol = labVerdict === 'in' ? GREEN : labVerdict === 'above' ? RED : labVerdict === 'watch' ? AMBER : 'var(--color-ink-muted)';
   // Filled dot in the status colour; '' renders a hollow neutral ring.
   const dot = (col: string) => (col === GREEN || col === RED || col === AMBER) ? col : '';
-  const gmMonth = grossMargin.month ? ` (${grossMargin.month})` : '';
 
   return (
     <div className="flex flex-col gap-5 uppercase">
@@ -228,9 +264,12 @@ export default function WeeklyFlashCard({ data, extras }: { data: WeeklyFlashDat
       {/* SCORECARD */}
       <div>
         <div className="flex flex-col gap-2">
-          <ScoreRow label={`Gross margin${gmMonth}`} value={`${grossMargin.pct}%`}
-            zone={`${zones.grossMargin[0]}–${zones.grossMargin[1]}%`} color={gmCol} dot={dot(gmCol)}
-            info={`Gross margin: ${grossMargin.source}${gmMonth}.`} />
+          <ScoreRow label={recipePct != null ? 'Gross margin · recipe' : `Gross margin · Xero ${gm.xero?.label ?? ''}`} value={pct1(gm.pct)}
+            zone={`${gmLo}–${gmHi}%`} color={gmCol} dot={dot(gmCol)} info={recipeInfo} />
+          <ScoreRow label="Gross margin · invoices 4 wk" value={pct1(inv?.pct)}
+            zone={`${gmLo}–${gmHi}%`} color={invCol} dot={dot(invCol)} info={invInfo} />
+          <ScoreRow label={gm.gapBasis === 'xero' ? 'Gap · Xero − recipe' : 'Gap · invoices − recipe'} value={gapText}
+            zone="−4 to +2 normal" color={gapCol} dot={dot(gapCol)} info={gapInfo} />
           <ScoreRow label="Line-staff labour"
             value={scorecard.labour.value != null ? `${scorecard.labour.value.toFixed(1)}%` : '—'}
             zone={`≤${zones.labour[0]}% · watch to ${zones.labour[1]}%`} color={labCol} dot={dot(labCol)}
