@@ -1,16 +1,18 @@
 'use client';
 
-// Socials → Research: weekly research agents (stages 1–2 of 3).
+// Socials → Research: weekly research agents (stages 1–3).
 //   Sales Movers — apps-script/ResearchSales.js (Square, Mondays 5am) → research_sales
 //   Review Miner — apps-script-gbp/GbpResearch.js (Google reviews + Claude, Mondays ~5am) → research_reviews
 //   Search Terms — apps-script-gbp/GbpSearchTerms.js (Google search terms + profile actions, Mondays ~5am) → research_search
+//   Trend Radar + Post Ideas — app/api/research/brief (Claude web search, then a brief from every agent;
+//                  Mondays 6:30am via apps-script/ResearchBrief.js, or Run now) → research_trends, research_brief
 //   What's On    — worked out here from the Calendar feed + /api/busy-weeks (always current)
 // Each agent row shows a status dot: green = ran fine this week, amber = older than a
 // week, red = last run failed, grey = hasn't run yet. Tap a row for its findings.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { TrendingUp, MessageSquareQuote, CalendarDays, Search } from 'lucide-react';
-import { glassTileStyle, glassSelectedStyle } from '@/app/lib/theme';
+import { TrendingUp, MessageSquareQuote, CalendarDays, Search, Flame, Lightbulb, Copy, Check, ExternalLink } from 'lucide-react';
+import { glassTileStyle, glassSelectedStyle, glassButtonStyle } from '@/app/lib/theme';
 import { Pill } from '@/app/components/ui';
 import { calendarLabel, eventWhen, type CalendarData } from './CalendarCard';
 
@@ -34,7 +36,11 @@ type SearchBlock = {
   terms?: { month: string; top: Term[]; newTerms: Term[]; count: number; searches: number; prevSearches: number; lastYearSearches: number };
   actions?: { from: string; to: string; days: number; views: Action; directions: Action; calls: Action; website: Action; menu: Action };
 };
-type AgentKey = 'sales' | 'reviews' | 'search' | 'whatson';
+type TrendsBlock = { updated?: string; error?: string | null; trends?: { title: string; why: string; forUs: string; source: string }[]; sources?: { title: string; url: string }[] };
+type Idea = { day: string; format: string; title: string; hook: string; caption: string; why: string };
+type BriefBlock = { updated?: string; error?: string | null; weekOf?: string; headline?: string; ideas?: Idea[] };
+type Blocks = { sales: SalesBlock | null; reviews: ReviewsBlock | null; search: SearchBlock | null; trends: TrendsBlock | null; brief: BriefBlock | null };
+type AgentKey = 'brief' | 'sales' | 'reviews' | 'search' | 'trends' | 'whatson';
 type Status = 'ok' | 'stale' | 'error' | 'none';
 
 const ROW_H = 62;
@@ -55,17 +61,36 @@ const ago = (iso?: string) => {
   return h < 1 ? 'JUST NOW' : h < 24 ? `${h}H AGO` : `${Math.round(h / 24)}D AGO`;
 };
 
-export default function ResearchCard({ active, calendar, today }: { active: boolean; calendar: CalendarData; today: string }) {
-  const [data, setData] = useState<{ sales: SalesBlock | null; reviews: ReviewsBlock | null; search: SearchBlock | null } | null>(null);
+export default function ResearchCard({ active, calendar, today, onOpenStory }: { active: boolean; calendar: CalendarData; today: string; onOpenStory?: () => void }) {
+  const [data, setData] = useState<Blocks | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<{ monday: string; score: number }[]>([]);
-  const [open, setOpen] = useState<AgentKey>('sales');
+  const [open, setOpen] = useState<AgentKey>('brief');
+  const [running, setRunning] = useState(false);
+
+  const load = () => fetch('/api/research', { cache: 'no-store' }).then(r => r.json())
+    .then(d => { if (d.error) throw new Error(d.error); const b: Blocks = { sales: d.sales, reviews: d.reviews, search: d.search ?? null, trends: d.trends ?? null, brief: d.brief ?? null }; setData(b); return b; });
+
+  // Run now: the site answers at once and works for 2–4 minutes; check back every 20s (up to 6 min).
+  const sig = (b?: BriefBlock | null) => b ? `${b.updated || ''}|${(b as { failedAt?: string }).failedAt || ''}` : '';
+  const runBrief = async () => {
+    const before = sig(data?.brief);
+    setRunning(true);
+    try {
+      const r = await fetch('/api/research/brief', { method: 'POST' });
+      if (!r.ok) throw new Error(String(r.status));
+      for (let i = 0; i < 18; i++) {
+        await new Promise(res => setTimeout(res, 20_000));
+        const b = await load().catch(() => null);
+        if (b && sig(b.brief) !== before) break;   // a new brief, or a new failure
+      }
+    } catch { setFailed(true); }
+    setRunning(false);
+  };
 
   useEffect(() => {
     if (!active || data) return;
-    fetch('/api/research', { cache: 'no-store' }).then(r => r.json())
-      .then(d => { if (d.error) throw new Error(d.error); setData({ sales: d.sales, reviews: d.reviews, search: d.search ?? null }); })
-      .catch(() => setFailed(true));
+    load().catch(() => setFailed(true));
     fetch(`/api/busy-weeks?from=${today}&to=${ymdAdd(today, AHEAD_DAYS)}`).then(r => r.json())
       .then((j: { threshold?: number; weeks?: Record<string, { score: number | null }> }) => {
         const t = j.threshold || 1.25;
@@ -85,9 +110,11 @@ export default function ResearchCard({ active, calendar, today }: { active: bool
   }, [calendar, today]);
 
   const agents: { key: AgentKey; name: string; icon: React.ReactNode; status: Status; note: string }[] = [
+    { key: 'brief', name: 'Post Ideas', icon: <Lightbulb size={18} strokeWidth={2} />, status: running ? 'stale' : failed ? 'error' : blockStatus(data?.brief), note: running ? 'RUNNING…' : data?.brief?.updated ? ago(data.brief.updated) : 'MONDAYS 6:30AM' },
     { key: 'sales', name: 'Sales Movers', icon: <TrendingUp size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.sales), note: data?.sales?.updated ? ago(data.sales.updated) : 'MONDAYS 5AM' },
     { key: 'reviews', name: 'Review Miner', icon: <MessageSquareQuote size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.reviews), note: data?.reviews?.updated ? ago(data.reviews.updated) : 'MONDAYS 5AM' },
     { key: 'search', name: 'Search Terms', icon: <Search size={18} strokeWidth={2} />, status: failed ? 'error' : blockStatus(data?.search), note: data?.search?.updated ? ago(data.search.updated) : 'MONDAYS 5AM' },
+    { key: 'trends', name: 'Trend Radar', icon: <Flame size={18} strokeWidth={2} />, status: running ? 'stale' : failed ? 'error' : blockStatus(data?.trends), note: running ? 'RUNNING…' : data?.trends?.updated ? ago(data.trends.updated) : 'MONDAYS 6:30AM' },
     { key: 'whatson', name: 'What’s On', icon: <CalendarDays size={18} strokeWidth={2} />, status: !calendar ? 'none' : calendar.error ? 'error' : 'ok', note: 'LIVE' },
   ];
 
@@ -123,6 +150,8 @@ export default function ResearchCard({ active, calendar, today }: { active: bool
       </div>
 
       <div className="rounded-3xl p-4 flex flex-col gap-3" style={glassTileStyle}>
+        {open === 'brief' && <BriefDetail b={data?.brief} loading={!data && !failed} running={running} onRun={runBrief} onOpenStory={onOpenStory} />}
+        {open === 'trends' && <TrendsDetail b={data?.trends} loading={!data && !failed} />}
         {open === 'sales' && <SalesDetail b={data?.sales} loading={!data && !failed} />}
         {open === 'reviews' && <ReviewsDetail b={data?.reviews} loading={!data && !failed} />}
         {open === 'search' && <SearchDetail b={data?.search} loading={!data && !failed} />}
@@ -219,6 +248,67 @@ function SearchDetail({ b, loading }: { b?: SearchBlock | null; loading: boolean
       </p>
       {t.top.map(x => <Line key={x.term} left={x.term} sub={termSub(x)} right={n(x.count, x.under)} />)}
       {!!t.newTerms.length && <><Heading>New this month</Heading>{t.newTerms.map(x => <Line key={'n' + x.term} left={x.term} right={n(x.count)} tone="var(--color-success)" />)}</>}
+    </>
+  );
+}
+
+function BriefDetail({ b, loading, running, onRun, onOpenStory }: { b?: BriefBlock | null; loading: boolean; running: boolean; onRun: () => void; onOpenStory?: () => void }) {
+  const [copied, setCopied] = useState<number | null>(null);
+  const copy = (i: number, text: string) => navigator.clipboard?.writeText(text).then(() => { setCopied(i); setTimeout(() => setCopied(null), 1500); }).catch(() => {});
+  const buttons = (
+    <div className="flex gap-2 flex-wrap">
+      <button type="button" onClick={onRun} disabled={running} style={{ ...glassButtonStyle, ...(running ? {} : glassSelectedStyle), opacity: running ? 0.6 : 1 }}>
+        {running ? 'Researching… 2–4 min' : 'Run now'}
+      </button>
+      {onOpenStory && <button type="button" onClick={onOpenStory} style={glassButtonStyle}>Open Story Maker <ExternalLink size={12} /></button>}
+    </div>
+  );
+  if (!b || !b.ideas) return <>
+    <p className="text-xs uppercase" style={{ color: b?.error ? 'var(--color-danger)' : 'var(--color-ink-muted)' }}>
+      {loading ? 'LOADING…' : b?.error ? `LAST RUN FAILED: ${b.error}` : 'POST IDEAS ARE WRITTEN EVERY MONDAY AT 6:30AM — NOTHING YET.'}
+    </p>{!loading && buttons}</>;
+  return (
+    <>
+      <Heading>This week’s post ideas{b.weekOf ? ` · from ${dayMonth(b.weekOf)}` : ''}</Heading>
+      {b.error && <p className="text-xs" style={{ color: 'var(--color-danger)' }}>Latest run failed ({b.error}) — showing the last good brief.</p>}
+      {b.headline && <p className="text-sm text-gray-700 -mt-1">{b.headline}</p>}
+      {b.ideas.map((x, i) => (
+        <div key={i} className="rounded-2xl p-3 flex flex-col gap-1" style={glassTileStyle}>
+          <div className="flex items-center gap-2">
+            <Pill tone="muted">{x.day.toUpperCase()} · {x.format.toUpperCase()}</Pill>
+            <span className="text-sm font-semibold text-gray-800 uppercase flex-1 min-w-0">{x.title}</span>
+          </div>
+          <p className="text-xs text-gray-600"><b>Shoot:</b> {x.hook}</p>
+          <div className="flex items-start gap-2">
+            <p className="text-sm text-gray-800 flex-1">{x.caption}</p>
+            <button type="button" onClick={() => copy(i, x.caption)} aria-label="Copy caption" title="Copy caption" style={{ ...glassButtonStyle, padding: '0 10px' }}>
+              {copied === i ? <Check size={14} /> : <Copy size={14} />}
+            </button>
+          </div>
+          <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--color-ink-muted)' }}>Why: {x.why}</p>
+        </div>
+      ))}
+      {buttons}
+    </>
+  );
+}
+
+function TrendsDetail({ b, loading }: { b?: TrendsBlock | null; loading: boolean }) {
+  if (!b || !b.trends) return <p className="text-xs uppercase" style={{ color: b?.error ? 'var(--color-danger)' : 'var(--color-ink-muted)' }}>
+    {loading ? 'LOADING…' : b?.error ? `LAST RUN FAILED: ${b.error}` : 'TREND RADAR RUNS EVERY MONDAY AT 6:30AM — NOTHING YET.'}</p>;
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  return (
+    <>
+      <Heading>Trending now</Heading>
+      {b.error && <p className="text-xs" style={{ color: 'var(--color-danger)' }}>Latest run failed ({b.error}) — showing the last good trends.</p>}
+      {b.trends.map(t => (
+        <div key={t.title} className="flex flex-col gap-0.5">
+          <div className="text-sm font-semibold text-gray-800 uppercase">{t.title}</div>
+          <div className="text-xs text-gray-500">{t.why}</div>
+          <div className="text-xs text-gray-700">For us: {t.forUs}</div>
+          {t.source && host(t.source) && <a href={t.source} target="_blank" rel="noopener noreferrer" className="text-[10px] uppercase tracking-wide underline" style={{ color: 'var(--color-ink-muted)' }}>{host(t.source)}</a>}
+        </div>
+      ))}
     </>
   );
 }

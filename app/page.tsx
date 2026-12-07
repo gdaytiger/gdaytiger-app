@@ -3675,7 +3675,7 @@ export default function Home() {
               <GoogleReviewsCard active={openWidgets.has('socials') && socialTab === 'google'} onCount={setGooglePending} />
             </div>
             <div style={{ display: socialTab === 'research' ? 'block' : 'none' }}>
-              <ResearchCard active={openWidgets.has('socials') && socialTab === 'research'} calendar={calendar} today={todayStr} />
+              <ResearchCard active={openWidgets.has('socials') && socialTab === 'research'} calendar={calendar} today={todayStr} onOpenStory={() => setSocialTab('story')} />
             </div>
           </Card>
         </div>
