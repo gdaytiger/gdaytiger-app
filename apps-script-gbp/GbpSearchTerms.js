@@ -5,6 +5,8 @@
 //    • terms   — what people typed into Google Search / Maps before seeing the profile,
 //                last complete month vs the month before and the same month last year.
 //                Google reports small numbers only as "under N" (threshold), shown as <N.
+//                Spellings of one search are merged (cafe / cafè / cafes) and every search
+//                for the café by name becomes one line, "G'Day Tiger (by name)".
 //    • actions — the last 28 days vs the 28 before: profile views (Search + Maps, phone +
 //                desktop), direction requests, calls, website clicks, menu clicks.
 //  Writes a `research_search` JSON block on the OS page (read by /api/research).
@@ -19,6 +21,8 @@ var RT_PERF = 'https://businessprofileperformance.googleapis.com/v1/';
 var RT_TOP = 15;        // terms kept
 var RT_PAGES = 5;       // ×100 terms per month at most
 var RT_DAYS = 28;
+var RT_BRAND = /tiger/;                       // any search containing this is a search for us by name
+var RT_BRAND_LABEL = "G'Day Tiger (by name)";
 var RT_ACTIONS = {
   views: ['BUSINESS_IMPRESSIONS_MOBILE_SEARCH', 'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH', 'BUSINESS_IMPRESSIONS_MOBILE_MAPS', 'BUSINESS_IMPRESSIONS_DESKTOP_MAPS'],
   directions: ['BUSINESS_DIRECTION_REQUESTS'],
@@ -63,7 +67,7 @@ function rtTerms_(loc) {
 
   var list = Object.keys(cur).map(function (k) {
     var c = cur[k], p = prev[k], ly = lastYear[k];
-    return { term: k, count: c.n, under: c.under, prev: p ? p.n : null, prevUnder: p ? p.under : null,
+    return { term: c.label, count: c.n, under: c.under, prev: p ? p.n : null, prevUnder: p ? p.under : null,
       lastYear: ly ? ly.n : null, isNew: !p };
   }).sort(function (a, b) { return b.count - a.count || (a.under ? 1 : 0) - (b.under ? 1 : 0); });
 
@@ -78,8 +82,32 @@ function rtTerms_(loc) {
   };
 }
 
-// { term: { n, under } } for one month. under=true → Google only says "fewer than n".
+// Merge key for one search: accents dropped, plurals dropped (cafes → cafe), brand → one key.
+function rtKey_(term) {
+  var t = String(term).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  if (RT_BRAND.test(t)) return '#brand';
+  return t.split(' ').map(function (w) {
+    if (w.length > 4 && /(ch|sh|x)es$/.test(w)) return w.slice(0, -2);     // brunches, sandwiches
+    return w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w;         // cafes, restaurants
+  }).join(' ');
+}
+
+// { key: { n, under, label } } for one month, spellings merged. under=true → Google only says
+// "fewer than n" for every spelling; any exact counts are added up and the "under"s left out.
 function rtMonth_(loc, ym) {
+  var raw = rtMonthRaw_(loc, ym), out = {};
+  Object.keys(raw).forEach(function (term) {
+    var r = raw[term], k = rtKey_(term);
+    var o = out[k] || (out[k] = { n: 0, under: true, label: k === '#brand' ? RT_BRAND_LABEL : term, best: -1 });
+    if (r.under) { if (o.under) o.n = Math.max(o.n, r.n); }
+    else { if (o.under) { o.n = 0; o.under = false; } o.n += r.n; }
+    if (k !== '#brand' && !r.under && r.n > o.best) { o.best = r.n; o.label = term; }   // show the commonest spelling
+  });
+  return out;
+}
+
+// { term: { n, under } } for one month, as Google reports it.
+function rtMonthRaw_(loc, ym) {
   var out = {}, token = '';
   for (var page = 0; page < RT_PAGES; page++) {
     var q = ['monthlyRange.start_month.year=' + ym.year, 'monthlyRange.start_month.month=' + ym.month,
