@@ -3650,7 +3650,7 @@ export default function Home() {
           <Card bare icon={<WidgetIcon name="socials" chip={28} glyph={17} />} title="Socials" onCollapse={() => toggleWidget('socials')}>
             <div className="flex items-stretch gap-2 mb-4" role="tablist" aria-label="Socials">
               {([
-                { key: 'story', label: 'DAILY STORY', count: undefined },
+                { key: 'story', label: 'STORY', count: undefined },
                 { key: 'google', label: 'GOOGLE', count: googlePending || undefined },
                 { key: 'research', label: 'RESEARCH', count: undefined },
                 { key: 'reels', label: 'REELS', count: undefined },

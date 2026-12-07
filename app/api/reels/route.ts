@@ -70,7 +70,9 @@ async function update(id: string, patch: Partial<Reel>) {
 async function scrape(url: string): Promise<Scraped> {
   const token = process.env.APIFY_TOKEN;
   if (!token) throw new Error('APIFY_TOKEN is not set on Vercel');
-  const res = await fetch(`https://api.apify.com/v2/acts/${ACTOR}/run-sync-get-dataset-items?timeout=240&maxItems=1`, {
+  // maxTotalChargeUsd caps what one reel can cost (scrape + transcript). Don't use maxItems=1:
+  // Apify turns that into a cap below its per-run minimum ($0.0073) and refuses the run.
+  const res = await fetch(`https://api.apify.com/v2/acts/${ACTOR}/run-sync-get-dataset-items?timeout=240&maxTotalChargeUsd=0.5`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ username: [url], resultsLimit: 1, includeTranscript: true }),
