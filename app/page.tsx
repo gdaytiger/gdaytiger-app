@@ -1,6 +1,7 @@
 'use client';
 
 import { Children, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronUp, Radar, Clapperboard, Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, type LucideIcon } from 'lucide-react';
 import {
   DndContext, DragEndEvent, MouseSensor, TouchSensor, useSensor, useSensors,
@@ -1090,29 +1091,66 @@ const RECURRENCE_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
 ] as const;
 
+// Small pop-up anchored to the button that opened it (e.g. a Week Ahead day's + or calendar
+// icon). Rendered into <body> so nothing clips it, above the widget window. Opens below the
+// button, or above it near the bottom of the screen; closes on Escape or a click outside.
+function Popover({ anchor, width, onClose, children }: { anchor: HTMLElement; width: number; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos] = useState(() => {
+    const r = anchor.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    const w = Math.min(width, vw - 16);
+    const left = Math.min(Math.max(r.right - w, 8), vw - w - 8);
+    const above = r.bottom > vh * 0.6;
+    return above ? { left, w, bottom: vh - r.top + 8, maxH: r.top - 16 } : { left, w, top: r.bottom + 8, maxH: vh - r.bottom - 16 };
+  });
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || anchor.contains(t)) return;
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [anchor, onClose]);
+  return createPortal(
+    <div ref={ref} role="dialog" className="rounded-2xl p-3 no-scrollbar"
+      onClick={e => e.stopPropagation()}
+      style={{ ...glassStrongStyle, background: 'var(--surface-solid)', position: 'fixed', zIndex: 60, left: pos.left, width: pos.w,
+        top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH, overflowY: 'auto' }}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdded, onSelectDay, onDrop, onDragOver, onDragLeave, isDragOver }: {
   shift: Shift; isToday: boolean; isHighlighted: boolean; taskCount: number;
   onAdd: (date: string, text: string, recurrence: string) => void;
-  onEventAdded?: () => void; // the calendar icon → "+ ADD EVENT" form for that day (Google Calendar)
+  onEventAdded?: () => void; // the calendar icon → "+ ADD EVENT" pop-up for that day (Google Calendar)
   onSelectDay: (date: string) => void;
   onDrop?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragOver?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragLeave?: () => void;
   isDragOver?: boolean;
 }) {
-  const [isAdding, setIsAdding] = useState(false);
-  const [addingEvent, setAddingEvent] = useState(false);
+  // + → "add task" pop-up; calendar icon → "add event" pop-up. Both open next to the button.
+  const [popup, setPopup] = useState<{ kind: 'task' | 'event'; anchor: HTMLElement } | null>(null);
   const [taskText, setTaskText] = useState('');
   const [recurrence, setRecurrence] = useState<string>('once');
-  const [saving] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const openInput = (e: React.MouseEvent) => { e.stopPropagation(); setIsAdding(true); setTimeout(() => inputRef.current?.focus(), 320); };
-  const close = () => { setIsAdding(false); setTaskText(''); setRecurrence('once'); };
+  const close = () => { setPopup(null); setTaskText(''); setRecurrence('once'); };
+  const toggle = (kind: 'task' | 'event') => (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const anchor = e.currentTarget;
+    setPopup(p => (p?.kind === kind ? null : { kind, anchor }));
+  };
   const submit = () => {
     if (!taskText.trim()) return;
     onAdd(shift.date, taskText.trim().toUpperCase(), recurrence);
     close();
   };
+  const dayName = shift.label.toUpperCase();
 
   const baseStyle = isDragOver
     ? { background: 'var(--tint-success)', borderColor: 'var(--line-success)', boxShadow: '0 0 0 2px var(--tint-success)' }
@@ -1121,15 +1159,14 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdd
       : { ...glassTileStyle };
 
   return (
-    <div className="space-y-2">
     <div
-      className={`relative overflow-hidden rounded-2xl transition-all ${isDragOver ? 'border' : isHighlighted ? 'border' : ''}`}
-      style={{ minHeight: isAdding ? '104px' : '62px', ...baseStyle }}
+      className={`relative rounded-2xl transition-all ${isDragOver ? 'border' : isHighlighted ? 'border' : ''}`}
+      style={{ minHeight: '62px', ...baseStyle }}
       onDrop={onDrop}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
     >
-      <div className="absolute inset-0 flex items-center justify-between py-2 px-3 transition-transform duration-300 ease-in-out cursor-pointer" style={{ transform: isAdding ? 'translateX(-100%)' : 'translateX(0)' }} onClick={() => onSelectDay(shift.date)}>
+      <div className="absolute inset-0 flex items-center justify-between py-2 px-3 cursor-pointer" onClick={() => onSelectDay(shift.date)}>
         <div>
           <span className={`text-sm font-semibold uppercase ${shift.working ? 'text-gray-800' : 'text-gray-400'}`}>{shift.label}{isToday && <span className="ml-2 text-xs font-medium text-gray-400">TODAY</span>}</span>
           {shift.working && shift.area && <p className="text-xs text-gray-400 mt-0.5 uppercase">{shift.area}</p>}
@@ -1139,38 +1176,40 @@ function RosterRow({ shift, isToday, isHighlighted, taskCount, onAdd, onEventAdd
           <span className={`text-sm font-medium uppercase ${shift.working ? 'text-gray-500' : 'text-gray-300'}`}>{shift.working ? `${shift.start} – ${shift.end}` : 'Not working'}</span>
           <button onClick={() => onSelectDay(shift.date)} className="flex items-center justify-center rounded-full font-bold transition-all hover:scale-110" style={{ width: '22px', height: '22px', background: taskCount > 0 ? 'var(--color-brand-peach)' : 'var(--tint-neutral)', color: taskCount > 0 ? 'var(--color-ink-strong)' : 'var(--color-ink-muted)', flexShrink: 0, fontSize: '11px' }} title={`${taskCount} task${taskCount !== 1 ? 's' : ''}`}>{taskCount}</button>
           {onEventAdded && (
-            <button onClick={e => { e.stopPropagation(); setIsAdding(false); setAddingEvent(v => !v); }} aria-label="Add event" title="Add an event to Google Calendar"
-              className="transition-colors text-gray-300 hover:text-gray-400" style={addingEvent ? { color: 'var(--color-ink-label)' } : undefined}>
+            <button onClick={toggle('event')} aria-label="Add event" title="Add an event to Google Calendar"
+              className="transition-colors text-gray-300 hover:text-gray-400" style={popup?.kind === 'event' ? { color: 'var(--color-ink-label)' } : undefined}>
               <CalendarClock size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
             </button>
           )}
-          <button onClick={e => { setAddingEvent(false); openInput(e); }} className="transition-colors text-xl leading-none font-light text-gray-300 hover:text-gray-400" aria-label="Add task">+</button>
+          <button onClick={toggle('task')} className="transition-colors text-xl leading-none font-light text-gray-300 hover:text-gray-400"
+            style={popup?.kind === 'task' ? { color: 'var(--color-ink-label)' } : undefined} aria-label="Add task" title="Add a task">+</button>
         </div>
       </div>
-      <div className="absolute inset-0 flex flex-col justify-center gap-2 py-2 px-3 transition-transform duration-300 ease-in-out" style={{ transform: isAdding ? 'translateX(0)' : 'translateX(100%)' }}>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold shrink-0 text-gray-500 uppercase">{shift.label.split(' ')[0]}</span>
-          <input ref={inputRef} value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') close(); }} placeholder="ADD TASK" className="flex-1 min-w-0 text-sm px-3 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all" style={{ background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' }} />
-          <button onClick={submit} disabled={saving || !taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>{saving ? '...' : 'ADD'}</button>
-          <button onClick={close} className="text-gray-400 hover:text-gray-600 transition-colors text-lg leading-none shrink-0"><X size={18} strokeWidth={2.25} aria-hidden style={{ display: 'block' }} /></button>
-        </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto pl-7 py-1 pr-1" style={{ scrollbarWidth: 'none' }}>
-          {RECURRENCE_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              onClick={() => setRecurrence(opt.value)}
-              style={btnChip(recurrence === opt.value)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-    {addingEvent && onEventAdded && (
-      <EventForm date={shift.date} onCancel={() => setAddingEvent(false)}
-        onAdded={() => { setAddingEvent(false); onEventAdded(); }} />
-    )}
+
+      {popup?.kind === 'task' && (
+        <Popover anchor={popup.anchor} width={380} onClose={close}>
+          <div className="flex flex-col gap-2">
+            <div className="text-xs font-bold tracking-widest uppercase" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>ADD TASK · {dayName}</div>
+            <div className="flex items-center gap-2">
+              <input autoFocus value={taskText} onChange={e => setTaskText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); }} placeholder="NEW TASK"
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[color:var(--color-brand-peach)] transition-all"
+                style={{ fontSize: 16, background: 'var(--surface-raised)', border: '1px solid var(--line-neutral)' }} />
+              <button onClick={submit} disabled={!taskText.trim()} className="disabled:opacity-40" style={BTN_PRIMARY}>ADD</button>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {RECURRENCE_OPTIONS.map(opt => (
+                <button key={opt.value} onClick={() => setRecurrence(opt.value)} style={btnChip(recurrence === opt.value)}>{opt.label}</button>
+              ))}
+            </div>
+          </div>
+        </Popover>
+      )}
+      {popup?.kind === 'event' && onEventAdded && (
+        <Popover anchor={popup.anchor} width={440} onClose={close}>
+          <div className="text-xs font-bold tracking-widest uppercase mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-label)' }}>ADD EVENT · {dayName}</div>
+          <EventForm date={shift.date} onCancel={close} onAdded={() => { close(); onEventAdded(); }} />
+        </Popover>
+      )}
     </div>
   );
 }
