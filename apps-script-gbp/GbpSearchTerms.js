@@ -5,7 +5,8 @@
 //    • terms   — what people typed into Google Search / Maps before seeing the profile,
 //                last complete month vs the month before and the same month last year.
 //                Google reports small numbers only as "under N" (threshold), shown as <N.
-//                Spellings of one search are merged (cafe / cafè / cafes) and every search
+//                Spellings of one search are merged (cafe / cafè / cafes, cowes cafe /
+//                cafe cowes) and every search
 //                for the café by name becomes one line, "G'Day Tiger (by name)".
 //    • actions — the last 28 days vs the 28 before: profile views (Search + Maps, phone +
 //                desktop), direction requests, calls, website clicks, menu clicks.
@@ -82,14 +83,15 @@ function rtTerms_(loc) {
   };
 }
 
-// Merge key for one search: accents dropped, plurals dropped (cafes → cafe), brand → one key.
+// Merge key for one search: accents dropped, plurals dropped (cafes → cafe), words in any order,
+// brand → one key.
 function rtKey_(term) {
   var t = String(term).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
   if (RT_BRAND.test(t)) return '#brand';
   return t.split(' ').map(function (w) {
     if (w.length > 4 && /(ch|sh|x)es$/.test(w)) return w.slice(0, -2);     // brunches, sandwiches
     return w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w;         // cafes, restaurants
-  }).join(' ');
+  }).sort().join(' ');                                                     // word order: cowes cafe = cafe cowes
 }
 
 // { key: { n, under, label } } for one month, spellings merged. under=true → Google only says
