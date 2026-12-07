@@ -3658,12 +3658,15 @@ export default function Home() {
                 const selected = socialTab === key;
                 return (
                   <button key={key} role="tab" aria-selected={selected} onClick={() => setSocialTab(key)}
-                    className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-2 text-sm font-semibold"
+                    className="flex-1 basis-0 min-w-0 rounded-2xl flex items-center justify-center gap-2 px-1 sm:px-2 text-xs sm:text-sm font-semibold"
                     style={{ ...glassTileStyle, height: `${COSTING_TILE_H}px`, color: 'var(--color-ink-label)', fontFamily: 'var(--font-display)', letterSpacing: '0.04em',
                       ...(selected ? glassSelectedStyle : {}) }}>
-                    {key === 'research' ? <Radar size={17} strokeWidth={2} aria-hidden className="shrink-0" style={{ color: 'var(--color-ink-label)' }} />
-                      : key === 'reels' ? <Clapperboard size={17} strokeWidth={2} aria-hidden className="shrink-0" style={{ color: 'var(--color-ink-label)' }} />
-                      : <WidgetIcon name={key} chip={28} glyph={17} />}
+                    {/* Four tabs don't fit icon + word on a phone: icons from sm up only. */}
+                    <span className="hidden sm:inline-flex shrink-0">
+                      {key === 'research' ? <Radar size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />
+                        : key === 'reels' ? <Clapperboard size={17} strokeWidth={2} aria-hidden style={{ color: 'var(--color-ink-label)' }} />
+                        : <WidgetIcon name={key} chip={28} glyph={17} />}
+                    </span>
                     <span className="truncate">{label}</span>
                     {count !== undefined && <span className="text-xs text-gray-400" style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</span>}
                   </button>
