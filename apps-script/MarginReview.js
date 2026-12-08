@@ -209,9 +209,8 @@ var MR_EXTRA_MAP = (function () {
   // ── Matcha: the 7 Square options (Jonathan, Dec 2026) ─────────────────────────
   //   Hot dine in   'Matcha' / 'Matcha' LARGE            → DINE IN MATCHA / (LARGE)        (here)
   //   Hot takeaway  'TA White' / 'LG White' + Matcha     → TAKEAWAY MATCHA / (LARGE)       (COFFEE_SQUARE_MAP)
-  //   Iced dine in  'Iced Latte (DINE IN)' + Matcha, small and LARGE → DINE IN ICED MATCHA (LARGE)
-  //                 (LARGE is in COFFEE_SQUARE_MAP; there's no small iced matcha costing, so the
-  //                 small button uses the large one — the only iced matcha recipe)
+  //   Iced dine in  'Iced Latte (DINE IN)' + Matcha: small → DINE IN ICED MATCHA (2.2g, 130ml),
+  //                 LARGE → DINE IN ICED MATCHA (LARGE) (both also in COFFEE_SQUARE_MAP)
   //   Iced takeaway 'Iced Latte (TAKEAWAY)' + Matcha (one option) → TAKEAWAY ICED MATCHA (LARGE)
   // Milk modifiers stack (Matcha+Oat → OAT … MATCHA).
   [
@@ -230,7 +229,7 @@ var MR_EXTRA_MAP = (function () {
     });
     // Iced dine in, small button.
     entries.push({ squareItem: 'Iced Latte (DINE IN)', modifiers: withMatcha,
-      recipes: ['DINE IN ' + v.pre + 'ICED MATCHA (LARGE)', 'TAKEAWAY ' + v.pre + 'ICED MATCHA (LARGE)'] });
+      recipes: ['DINE IN ' + v.pre + 'ICED MATCHA', 'DINE IN ' + v.pre + 'ICED MATCHA (LARGE)'] });
     // Iced takeaway: one option, whatever size it rings as.
     [null, 'Large'].forEach(function (variation) {
       entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: withMatcha, variation: variation,

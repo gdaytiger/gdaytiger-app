@@ -45,7 +45,7 @@ function apFoodKeyToCell_() {
 const AP_COFFEE_KEY_TO_CELL = {
   coffee_beans:'B5', chocolate:'B6', chai:'B7', fbomb:'B8', decaf_beans:'B9', matcha:'B10',
   sungold_jersey_fc:'D5', sungold_lowfat:'D6', happy_soy:'D7', alt_dairy_oat:'D8', alt_dairy_almond:'D9',
-  bundaberg_raw_sugar:'F5',
+  bundaberg_raw_sugar:'F5', coffee_honey:'F6',   // F6 = honey for matcha (mirrors FOOD R14, see HoneySwitch.gs)
   cup_small_6oz:'H5', cup_large_12oz:'H6', lid_hot:'H7', cup_detpak_16oz:'H8', lid_sipper:'H9', straw:'H10',
 };
 
@@ -72,7 +72,7 @@ const AP_INGREDIENT_LABELS = {
   coffee_beans:'Coffee (g)', chocolate:'Chocolate (g)', chai:'Chai (g)', fbomb:'F.Bomb (g)',
   decaf_beans:'Decaf (g)', matcha:'Matcha (g)',
   sungold_jersey_fc:'FC Milk (ml)', sungold_lowfat:'Skim Milk (ml)', happy_soy:'Soy (ml)', alt_dairy_oat:'Oat Milk (ml)', alt_dairy_almond:'Almond Milk (ml)',
-  bundaberg_raw_sugar:'Sugar (g)',
+  bundaberg_raw_sugar:'Sugar (g)', coffee_honey:'Honey (g)',
   cup_small_6oz:'Cup Small (unit)', cup_large_12oz:'Cup Large (unit)', lid_hot:'Lid (unit)',
   cup_detpak_16oz:'Cup 16oz (unit)', lid_sipper:'Sipper Lid (unit)', straw:'Straw (unit)',
 };
@@ -97,7 +97,7 @@ const AP_INGREDIENT_PACK_SIZE = {
   // coffee
   coffee_beans:1000, chocolate:1000, chai:1000, fbomb:1000, decaf_beans:1000, matcha:500,
   sungold_jersey_fc:2000, sungold_lowfat:2000, happy_soy:6000, alt_dairy_oat:12000, alt_dairy_almond:12000,
-  bundaberg_raw_sugar:15000,
+  bundaberg_raw_sugar:15000, coffee_honey:750,
   cup_small_6oz:1000, cup_large_12oz:1000, lid_hot:1000, cup_detpak_16oz:1000, lid_sipper:1000, straw:2500,
 };
 

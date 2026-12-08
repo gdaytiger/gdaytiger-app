@@ -112,6 +112,17 @@ var COFFEE_SQUARE_MAP = [
   { squareItem: 'Iced Latte (DINE IN)', modifiers: ['Almond', 'Matcha'], variation: 'Large', exactMatch: true,
     recipes: ['DINE IN ALMOND ICED MATCHA (LARGE)', 'TAKEAWAY ALMOND ICED MATCHA (LARGE)'] },
 
+  // Small dine-in iced matcha (Dec 2026): small hot matcha recipe (2.2g matcha, 10g honey)
+  // with the small iced-latte milk (130ml) + straw. "Iced Latte (DINE IN)" Small + Matcha.
+  { squareItem: 'Iced Latte (DINE IN)', modifiers: ['Matcha'], exactMatch: true,
+    recipes: ['DINE IN ICED MATCHA'] },
+  { squareItem: 'Iced Latte (DINE IN)', modifiers: ['Soy', 'Matcha'], exactMatch: true,
+    recipes: ['DINE IN SOY ICED MATCHA'] },
+  { squareItem: 'Iced Latte (DINE IN)', modifiers: ['Oat', 'Matcha'], exactMatch: true,
+    recipes: ['DINE IN OAT ICED MATCHA'] },
+  { squareItem: 'Iced Latte (DINE IN)', modifiers: ['Almond', 'Matcha'], exactMatch: true,
+    recipes: ['DINE IN ALMOND ICED MATCHA'] },
+
   // ── Hot Matcha ────────────────────────────────────────────────────────────
   // Rings as a white coffee (TA White small / LG White large) + Matcha modifier
   // (+ milk). Retail = white base + Matcha + milk upcharges. Each entry writes
