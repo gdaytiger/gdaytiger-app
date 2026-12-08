@@ -519,6 +519,15 @@ function syncSweetsToNotion() {
   var pages = sweetsNotionPages_(key);
   var updated = [], created = [], skipped = [];
 
+  // Discontinued products: archive their Notion page so they leave the dashboard.
+  SWEETS_REMOVED.forEach(function (n) {
+    var pg = pages[n];
+    if (!pg) return;
+    var ar = sweetsNotion_('patch', 'pages/' + pg.id, key, { archived: true });
+    log.push(ar.object === 'error' ? '[Sweets] archive ' + n + ' failed: ' + ar.message : '[Sweets] archived Notion page: ' + n);
+    delete pages[n];
+  });
+
   data.rows.forEach(function (r) {
     var page = pages[r.name.toUpperCase()];
     var props = { 'Category': { select: { name: r.category } } };
