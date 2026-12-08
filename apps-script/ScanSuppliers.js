@@ -66,7 +66,10 @@ const DRIVE_ROOT_FOLDER  = 'Supplier Invoices';
 
 // Gmail senders
 const GMAIL_PFD    = 'PFDPortal@pfdfoods.com.au';
-const GMAIL_ABICOR = 'sales@triosuppliesaustralia.com.au';
+const GMAIL_ABICOR = 'triosuppliesaustralia.com.au';  // whole domain: invoices come from sales@ and michael@
+// Since ~Jun 2026 Trio's tax invoice arrives as "Your order has shipped" (PDF "Shipment-S…"),
+// not "Invoice from Trio" — search both.
+const ABICOR_SUBJECTS = '{subject:"Invoice from Trio" subject:"order has shipped"}';
 const GMAIL_WFPLASTIC = 'sales@wfplastic.com.au';  // printed greaseproof (FOOD P5), ~yearly custom reprint
 const GMAIL_FAIRE  = 'updates@info.faire.com';  // Faire wholesale order confirmations ("Thanks for your order!")  // formerly sales@abicorsouthern.com.au
 
@@ -221,7 +224,8 @@ const ABICOR_MAP = [
   { match: ['2LW1/8', '2LWGT', 'CAPRICE', 'LUNCH WHITE', 'DURO 2PLY', 'NAPKIN'],
     cell: 'P8', convert: p => p, note: 'Trio Supplies Napkins /2000' },
   { match: ['TRAY', 'WHITE TRAY', 'BROWN TRAY', '#2 TRAY', 'WHITE/BROWN', 'BT2'],
-    cell: 'P9', convert: p => p, note: 'Trio Supplies #2 White/Brown Tray /150' },
+    // BT2 is now invoiced as a box of 900 (~$43); the cell is per 150 → ÷6. A per-150 price (<$20) is kept as is.
+    cell: 'P9', convert: p => p > 20 ? Math.round(p / 6 * 100) / 100 : p, note: 'Trio Supplies #2 White/Brown Tray /150' },
 ];
 
 // COFFEE sheet items from Trio Supplies invoices
@@ -620,7 +624,7 @@ function scanCoffeeSuppliers(cutoffOverride) {
   // ── Mörk Chocolate (B6)
   log.push('\n--- MORK CHOCOLATE ---');
   try {
-    const files = getSortedPdfs(FOLDER_MORK, 'invoice_pdf', cutoff);
+    const files = getSortedPdfs(FOLDER_MORK, null, cutoff)  // any PDF: names changed to "Mork MOR…" in Oct 2026;
     log.push(`${files.length} invoice(s)`);
     files.forEach(f => {
       const text   = extractPdfText(f.getId()); if (!text) return;
@@ -944,19 +948,27 @@ function printFaireOrderText() {
 
 // Trio Supplies (formerly Abicor) — Gmail Tax Invoice PDFs
 // ⚠ Run printAbicorInvoiceText() first time to verify line format still matches.
-function scanAbicorFromGmail_(log) {
-  const cutoff  = new Date(); cutoff.setDate(cutoff.getDate() - ABICOR_DAYS);
+function scanAbicorFromGmail_(log, days) {
+  days = days || ABICOR_DAYS;
+  const cutoff  = new Date(); cutoff.setDate(cutoff.getDate() - days);
   const dateStr = Utilities.formatDate(cutoff, Session.getScriptTimeZone(), 'yyyy/MM/dd');
-  const threads = GmailApp.search(`from:${GMAIL_ABICOR} subject:"Invoice from Trio" after:${dateStr}`)
-                           .sort((a, b) => b.getLastMessageDate() - a.getLastMessageDate());
+  const threads = GmailApp.search(`from:${GMAIL_ABICOR} ${ABICOR_SUBJECTS} after:${dateStr}`)
+                           .sort((a, b) => a.getLastMessageDate() - b.getLastMessageDate());
 
-  if (threads.length === 0) { log.push('No Trio Supplies invoice emails in last ' + ABICOR_DAYS + ' days'); return 0; }
+  if (threads.length === 0) { log.push('No Trio Supplies invoice emails in last ' + days + ' days'); return 0; }
 
-  const msg = threads[0].getMessages()[0];
-  log.push(`  Processing: ${msg.getSubject()} (${msg.getDate()})`);
+  let updates = 0;
+  threads.forEach(th => {
+    const msg = th.getMessages()[0];
+    log.push(`  Processing: ${msg.getSubject()} (${msg.getDate()})`);
+    const pdfBlob = getPdfBlob_(msg); if (!pdfBlob) { log.push('  No PDF found'); return; }
+    const text    = extractPdfTextFromBlob_(pdfBlob); if (!text) return;
+    updates += scanAbicorText_(text, log);
+  });
+  return updates;
+}
 
-  const pdfBlob = getPdfBlob_(msg); if (!pdfBlob) { log.push('  No PDF found'); return 0; }
-  const text    = extractPdfTextFromBlob_(pdfBlob); if (!text) return 0;
+function scanAbicorText_(text, log) {
 
   const sheet       = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
   const coffeeSheet = SpreadsheetApp.openById(SS_COFFEE).getSheetByName(SHEET_COFFEE);
@@ -1015,7 +1027,7 @@ function scanAbicorFromGmail_(log) {
 function printAbicorInvoiceText() {
   const cutoff  = new Date(); cutoff.setDate(cutoff.getDate() - ABICOR_DAYS);
   const dateStr = Utilities.formatDate(cutoff, Session.getScriptTimeZone(), 'yyyy/MM/dd');
-  const threads = GmailApp.search(`from:${GMAIL_ABICOR} subject:invoice after:${dateStr}`);
+  const threads = GmailApp.search(`from:${GMAIL_ABICOR} ${ABICOR_SUBJECTS} after:${dateStr}`);
   if (threads.length === 0) { Logger.log('No Abicor invoice emails found'); return; }
   const msg     = threads[0].getMessages()[0];
   const pdfBlob = getPdfBlob_(msg);
@@ -1256,6 +1268,8 @@ function parseSevenSeedsText(text) {
     // their own price tuple and don't shift the next product's price. (Undetected,
     // Matambo single-origin's $55 was polluting B9/B8 on mixed invoices.)
     { re: /[A-Z][A-Z0-9_]*[\s\-]*S\s*\/\s*O[_\s\-]*\d+\s*(?:KG|G)\b/gi, cell: null },
+    // Brew filter papers (FIL_PAP-BREW-FLAT_…) — not tracked, kept for alignment.
+    { re: /FIL[_\s]*PAP/gi, cell: null },
   ];
 
   // Collect product-code markers and price tuples, each with its text position.
@@ -1266,9 +1280,11 @@ function parseSevenSeedsText(text) {
       markers.push({ index: m.index, kind: 'product', cell: p.cell, conv: p.conv });
     }
   });
-  // A price tuple = "qty unit GST [Free] total". Group 2 is the unit price.
-  // Requiring GST excludes SHIPPING/TOTAL lines (no GST), which carry no tuple.
-  const tupleRe = /(\d[\d,]*\.\d{2})\s+(\d[\d,]*\.\d{2})\s+GST(?:\s+Free)?\s+(\d[\d,]*\.\d{2})/gi;
+  // A price tuple = "qty unit TAX total". Group 2 is the unit price.
+  //   old template: "6.00 36.00 GST Free 216.00"
+  //   Nov 2026 on:  "8 46.00 0% 368.00"   (integer qty, tax as 0% / 10%)
+  // Requiring a tax column excludes SHIPPING/TOTAL lines, which carry no tuple.
+  const tupleRe = /(\d[\d,]*(?:\.\d{2})?)\s+(\d[\d,]*\.\d{2})\s+(?:GST(?:\s+Free)?|\d+(?:\.\d+)?\s*%)\s+(\d[\d,]*\.\d{2})/gi;
   let t;
   while ((t = tupleRe.exec(text)) !== null) {
     markers.push({ index: t.index, kind: 'price', unit: parseFloat(t[2].replace(/,/g, '')) });
