@@ -1539,14 +1539,23 @@ function validateAndUpdate(sheet, cell, newPrice, label, log, meta) {
   // mention this item recently?", NOT "did the price move?". Stable prices that
   // are unchanged for weeks should NOT trigger drift warnings.
   if (newPrice !== null && !isNaN(newPrice) && newPrice > 0) {
-    markCellSeen_(cell);
+    markCellSeen_(cell, sheet && sheet.getName ? sheet.getName() : '');
   }
   return updateIfChanged(sheet, cell, newPrice, label, log);
 }
 
 // Drift tracking: stamp cell with current time on successful update.
-function markCellSeen_(cell) {
-  PropertiesService.getScriptProperties().setProperty(`lastSeen.${cell}`, Date.now().toString());
+// Keyed by sheet AND cell: FOOD H10 (fennel) and COFFEE H10 (paper straws) are
+// different items, and one used to refresh the other's clock (fixed Dec 2026).
+function markCellSeen_(cell, sheetName) {
+  const key = sheetName ? `lastSeen.${sheetName}.${cell}` : `lastSeen.${cell}`;
+  PropertiesService.getScriptProperties().setProperty(key, Date.now().toString());
+}
+
+// When a cell was last seen on an invoice. Falls back to the old sheet-less key
+// (stamps from before Dec 2026) until this sheet's cell is stamped again.
+function cellLastSeen_(props, sheetName, cell) {
+  return props.getProperty(`lastSeen.${sheetName}.${cell}`) || props.getProperty(`lastSeen.${cell}`);
 }
 
 // ─── PACK-SIZE CHANGE TRACKING ────────────────────────────────────────────────
@@ -1744,7 +1753,21 @@ const CELL_TO_INGREDIENT_KEY = {
   R14: 'honey',                // Honey Pure Blend 90/10 3KG (5Ways FHON3) — kitchen + matcha
   R15: 'pinenuts',             // Pinenuts Kernel 1KG (5Ways)
   R17: 'fryer_oil',            // Fryer Oil Cottonseed 20L (5Ways SCO / OCO20)
+  // Sheet-qualified keys, for cells used on BOTH sheets (H10 is straws on COFFEE, fennel on FOOD).
+  'FOOD:H10': 'fennel',        // Fennel /each (Sciclunas)
+  'FOOD:H19': 'cucumber',      // Cucumber /each (Sciclunas)
 };
+
+// Ingredient key for a sheet's cell: the sheet-qualified entry first; the plain cell entry
+// only when no other sheet tracks the same cell (so FOOD H10 never badges the straws card).
+function cellIngredientKey_(sheetName, cell) {
+  const q = CELL_TO_INGREDIENT_KEY[sheetName + ':' + cell];
+  if (q) return q;
+  // Plain entries are coffee-side for shared cells (H10 = straws), so a FOOD cell that
+  // COFFEE also tracks needs its own 'FOOD:<cell>' entry above to get a badge.
+  if (sheetName === SHEET_FOOD && COFFEE_CELL_META[cell]) return null;
+  return CELL_TO_INGREDIENT_KEY[cell] || null;
+}
 
 // Compute severity tier from days-stale vs expected refresh window.
 function driftSeverity_(daysStale, refreshDays) {
@@ -1767,16 +1790,21 @@ function checkPriceDrift() {
   const now   = Date.now();
   const warnings = [];
 
-  const allMeta = Object.assign({}, COFFEE_CELL_META, FOOD_CELL_META);
-  for (const cell in allMeta) {
-    const m = allMeta[cell];
+  // Each sheet checked against its own table — merging them let FOOD H10 (fennel)
+  // overwrite COFFEE H10 (paper straws).
+  const tables = [[SHEET_COFFEE, COFFEE_CELL_META], [SHEET_FOOD, FOOD_CELL_META]];
+  let tracked = 0;
+  for (const [sheetName, metaTable] of tables) for (const cell in metaTable) {
+    tracked++;
+    const m = metaTable[cell];
     if (m.manual) continue;  // cell is maintained manually — skip drift check
-    const seenStr = props.getProperty(`lastSeen.${cell}`);
-    const ingredientKey = CELL_TO_INGREDIENT_KEY[cell] || null;
+    const seenStr = cellLastSeen_(props, sheetName, cell);
+    const ingredientKey = cellIngredientKey_(sheetName, cell);
 
     if (!seenStr) {
       warnings.push({
         cell: cell,
+        sheet: sheetName,
         label: m.label,
         daysStale: null,
         refreshDays: m.refreshDays,
@@ -1790,6 +1818,7 @@ function checkPriceDrift() {
     if (ageDays > m.refreshDays) {
       warnings.push({
         cell: cell,
+        sheet: sheetName,
         label: m.label,
         daysStale: ageDays,
         refreshDays: m.refreshDays,
@@ -1802,11 +1831,11 @@ function checkPriceDrift() {
 
   // Preserve existing log output for backwards compat and Apps Script editor use.
   if (warnings.length === 0) {
-    Logger.log(`Price drift check: OK — all ${Object.keys(allMeta).length} tracked cells within refresh windows.`);
+    Logger.log(`Price drift check: OK — all ${tracked} tracked cells within refresh windows.`);
   } else {
     const lines = warnings.map(function(w) {
-      if (w.neverSeen) return `${w.cell} [${w.label}]: NEVER updated by scanner (manual entry only?)`;
-      return `${w.cell} [${w.label}]: ${w.daysStale}d stale (expected refresh within ${w.refreshDays}d, severity=${w.severity}) — supplier may have renamed SKU`;
+      if (w.neverSeen) return `${w.sheet} ${w.cell} [${w.label}]: NEVER updated by scanner (manual entry only?)`;
+      return `${w.sheet} ${w.cell} [${w.label}]: ${w.daysStale}d stale (expected refresh within ${w.refreshDays}d, severity=${w.severity}) — supplier may have renamed SKU`;
     });
     Logger.log('Price drift check: ' + warnings.length + ' warning(s):\n  ' + lines.join('\n  '));
   }

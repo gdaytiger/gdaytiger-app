@@ -1254,6 +1254,7 @@ type IngredientPricesData = { type: string; updated: string | null; ingredients:
 type DriftSeverity = 'yellow' | 'amber' | 'red';
 type DriftWarning = {
   cell: string;
+  sheet?: string;   // FOOD / COFFEE — the same cell can be different items on each sheet
   label: string;
   daysStale: number | null;
   refreshDays: number;
@@ -1510,8 +1511,8 @@ function DriftChip({ drift }: { drift: DriftWarning }) {
     ? 'never seen'
     : `stale ${drift.daysStale}d`;
   const title = drift.neverSeen
-    ? `${drift.cell} [${drift.label}] — never updated by scanner. Likely manual-entry only or supplier renamed the SKU.`
-    : `${drift.cell} [${drift.label}] — ${drift.daysStale}d since last invoice (expected within ${drift.refreshDays}d). Supplier may have renamed the SKU.`;
+    ? `${drift.sheet ? drift.sheet + ' ' : ''}${drift.cell} [${drift.label}] — never updated by scanner. Likely manual-entry only or supplier renamed the SKU.`
+    : `${drift.sheet ? drift.sheet + ' ' : ''}${drift.cell} [${drift.label}] — ${drift.daysStale}d since last invoice (expected within ${drift.refreshDays}d). Supplier may have renamed the SKU.`;
   return (
     <span
       title={title}
