@@ -1429,7 +1429,9 @@ function parseRediMilkText(text, log) {
     // a SECOND oat/almond product, tighten these back to the specific names.
     D8: ['ADC OAT', 'ALT.DAIRY.CO OAT', 'OAT'],
     D9: ['ADC ALMOND', 'ALT.DAIRY.CO ALMOND', 'ALMOND'],
-    D10: 'DVDL THICK CREAM'
+    // Same 3L product, two invoice names: "DVDL THICK CREAM" and (from late 2026)
+    // "DEVONDALE THICKENED CREAM" — both $20.36.
+    D10: ['DVDL THICK CREAM', 'DEVONDALE THICKENED CREAM']
   };
   Object.keys(RM_KEYWORDS).forEach(cell => {
     const price = findUnitPrice(RM_KEYWORDS[cell]);
