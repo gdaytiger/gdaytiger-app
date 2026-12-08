@@ -36,8 +36,8 @@ var SWEETS_DB_ID   = '8f16358a47e54062b5fe1ce7a7480754';
 var SWEETS_CATEGORY = 'Sweets';
 var SWEETS_MAX_JUMP = 0.40;      // skip (and log) invoice prices that move >40% in one go
 // Products discontinued in Square: their SWEETS-tab row is deleted on the next sync
-// (Notion page archived by hand). Drip Bags deleted from Square 9 Dec 2026.
-var SWEETS_REMOVED = ['DRIP BAGS'];
+// and Notion page archived. Drip Bags + Decaf (not stocked) deleted from Square 9 Dec 2026.
+var SWEETS_REMOVED = ['DRIP BAGS', 'DECAF (250G)'];
 // Notion categories this tab owns — the costings widget's OTHER section.
 var SWEETS_OTHER_CATEGORIES = ['Sweets', 'Cold Drinks', 'Merchandise', 'Beans'];
 
@@ -82,7 +82,6 @@ var SWEETS_SEED = [
   ['GOLDEN GATE (250G)',  'Seven Seeds', 'GG-BL-250G',       14.00, 'N', 1,  0, 21.00, 'Golden Gate',      '', '2026-12-01', 'Beans'],
   ['GOLDEN GATE (1KG)',   'Seven Seeds', 'GG-BL-1KG',        46.00, 'N', 1,  0, 72.00, '1 KG GG',          '', '2026-12-01', 'Beans'],
   ['F BOMB FILTER (250G)','Seven Seeds', 'F_BOMB-BL-250G',   18.00, 'N', 1,  0, 25.00, 'F BOMB Filter Blend', '', '2026-12-01', 'Beans'],
-  ['DECAF (250G)',        'Seven Seeds', 'DECAF-MTMBO-250G', '',    'N', 1,  0, 24.00, 'Decaf',            '', '',           'Beans'],
   // Merchandise — enter PACK PRICE (+ PORTIONS) on the tab to cost them.
   ['BLACK CLASSIC TEE',   '', '', '', 'N', '', 0, 45.00, "Black G'DAY TIGER Classic Tee", '', '', 'Merchandise'],
   ['WHITE CLASSIC TEE',   '', '', '', 'N', '', 0, 45.00, "White G'DAY TIGER Classic Tee", '', '', 'Merchandise'],
