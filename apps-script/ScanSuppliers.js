@@ -1191,11 +1191,11 @@ function parseWoolworthsLines(text) {
 // Dench Bakers — Xero Tax Invoice: cost = Amount ÷ Qty (discount already applied)
 function parseDenchLines(text) {
   const items  = [];
-  const lineRe = /^(\S+)\s+(.+?)\s+([\d.]+)\s+[\d.]+\s+[\d.]+%\s+(?:GST Free|10%|GST)\s+([\d.]+)\s*$/;
+  const lineRe = /^(\S+)\s+(.+?)\s+([\d.]+)\s+[\d.]+\s+[\d.]+%\s+(?:GST Free|\d+(?:\.\d+)?%|GST)\s+([\d.,]+)\s*$/;   // tax col: "GST Free", "10%", or "0%" (Xero, Dec 2026)
   text.replace(/\r/g, '').split('\n').forEach(line => {
     const m = lineRe.exec(line.trim());
     if (!m) return;
-    const code = m[1], desc = m[2].trim(), qty = parseFloat(m[3]), amount = parseFloat(m[4]);
+    const code = m[1], desc = m[2].trim(), qty = parseFloat(m[3]), amount = parseFloat(m[4].replace(/,/g, ""));
     if (code === 'DEL' || qty <= 0 || amount <= 0) return;
     const perUnit = r2(amount / qty); if (perUnit <= 0) return;
     items.push({ itemCode: code, description: desc, unitPrice: perUnit });
