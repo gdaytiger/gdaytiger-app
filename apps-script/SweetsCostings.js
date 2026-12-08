@@ -71,7 +71,7 @@ var SWEETS_SEED = [
   ['ARANCIATA ROSSA',     '5Ways',       'SPAR330',          43.60, 'N', 24, 0, 5.00,  'Aranciata Rossa',  '', '2026-12-08', 'Cold Drinks'],
   ['MINERAL WATER',       '5Ways',       'SPMW',             53.70, 'N', 24, 0, 6.00,  'Mineral Water',    '', '2026-12-08', 'Cold Drinks'],
   ['WATER',               '5Ways',       'APNMW',            38.16, 'N', 24, 0, 4.00,  'Water',            '', '2026-12-08', 'Cold Drinks'],
-  ['ORANGE JUICE',        'Redi Milk',   '',                 35.60, 'N', '', 0, 7.00,  'Orange Juice',     '', '2026-12-08', 'Cold Drinks'],
+  ['ORANGE JUICE',        'Redi Milk',   '',                 35.60, 'N', 12, 0, 7.00,  'Orange Juice',     '', '2026-12-08', 'Cold Drinks'],
   ['COKE',                '',            '',                 '',    'N', '', 0, 4.00,  'Coke',             '', '',           'Cold Drinks'],
   ['COKE ZERO SUGAR',     '',            '',                 '',    'N', '', 0, 4.00,  'Coke Zero Sugar',  '', '',           'Cold Drinks'],
   ['YUMBO',               '',            '',                 '',    'N', '', 0, 5.00,  'Yumbo',            '', '',           'Cold Drinks'],
@@ -164,6 +164,20 @@ function ensureSweetsRows_(log) {
     // First run: everything seeded before 7 Nov 2026 counts as known (incl. deleted rows).
     ['COOKIE (MARSHY)', 'COOKIE (PRETZEL OAT)', 'BROWNIE', 'CAKE (CARROT)', 'CAKE (MAPLE PECAN SLICE)',
      'CANDIED PIE', 'MUFFIN', 'GRANOLA BAR', 'FRIAND (BLACKBERRY)'].forEach(function (n) { known[n] = 1; });
+  }
+  // Existing rows with PORTIONS still blank pick it up from the seed once it's known
+  // (e.g. Orange Juice: 12 bottles a case, 9 Dec 2026). A value typed on the tab always wins.
+  var seedPortions = {};
+  SWEETS_SEED.forEach(function (s) { if (s[5] !== '') seedPortions[String(s[0]).toUpperCase()] = s[5]; });
+  if (last >= SWEETS_FIRST) {
+    var pv = sh.getRange(SWEETS_FIRST, 1, last - SWEETS_FIRST + 1, SW.PORTIONS).getValues();
+    pv.forEach(function (v, i) {
+      var n = String(v[SW.ITEM - 1] || '').trim().toUpperCase();
+      if (n && v[SW.PORTIONS - 1] === '' && seedPortions[n] !== undefined) {
+        sh.getRange(SWEETS_FIRST + i, SW.PORTIONS).setValue(seedPortions[n]);
+        if (log) log.push('[Sweets] ' + n + ' portions → ' + seedPortions[n]);
+      }
+    });
   }
   var added = 0;
   SWEETS_SEED.forEach(function (s) {
