@@ -436,8 +436,9 @@ function buildMarginReview_() {
   for (var norm in acc) {
     var a = acc[norm];
     var p = a.product;
-    // Sweets are bought-in (55% target, own widget) — keep them out of the food/coffee review.
-    if ((p.category || '') === 'Sweets') continue;
+    // Sweets, cold drinks, merch and beans are bought-in (costings → Other) — keep them
+    // out of the food/coffee review.
+    if (SWEETS_OTHER_CATEGORIES.indexOf(p.category || '') !== -1) continue;
     if (mrIsCoffee_(p)) catRevenue.coffee += a.gross / 100;
     else                catRevenue.food   += a.gross / 100;
     if (p.margin >= mrTarget_(p)) { greenCount++; continue; }

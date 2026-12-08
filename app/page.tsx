@@ -132,10 +132,10 @@ const btnChip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyl
 // ── Widget icons (Lucide) ────────────────────────────────────────────────────
 // One place mapping each widget to its Lucide icon. `glyph` sets the icon size;
 // falls back to ~56% of the chip. Colour: neutral grey (--color-ink-label).
-type WidgetIconName = 'daily' | 'week' | 'projects' | 'coffee' | 'food' | 'sweets' | 'supplier' | 'updates' | 'shopping' | 'flash' | 'morning' | 'google' | 'costings' | 'story' | 'socials' | 'document' | 'labour' | 'calendar';
+type WidgetIconName = 'daily' | 'week' | 'projects' | 'coffee' | 'food' | 'sweets' | 'other' | 'supplier' | 'updates' | 'shopping' | 'flash' | 'morning' | 'google' | 'costings' | 'story' | 'socials' | 'document' | 'labour' | 'calendar';
 
 const WIDGET_ICON: Record<WidgetIconName, LucideIcon> = {
-  daily: Zap, week: CalendarDays, projects: Target, coffee: Coffee, food: Sandwich, sweets: CakeSlice, supplier: Package, updates: Rocket, shopping: ShoppingCart, flash: TrendingUp, morning: Sun, google: Star, costings: Receipt, story: GalleryVerticalEnd, socials: Megaphone, document: ScrollText, labour: Users, calendar: CalendarClock,
+  daily: Zap, week: CalendarDays, projects: Target, coffee: Coffee, food: Sandwich, sweets: CakeSlice, other: ShoppingBag, supplier: Package, updates: Rocket, shopping: ShoppingCart, flash: TrendingUp, morning: Sun, google: Star, costings: Receipt, story: GalleryVerticalEnd, socials: Megaphone, document: ScrollText, labour: Users, calendar: CalendarClock,
 };
 
 function WidgetIcon({ name, chip = 28, glyph }: { name: WidgetIconName; chip?: number; glyph?: number }) {
@@ -1862,6 +1862,18 @@ const COFFEE_BANDS: MarginBands = { red: 65, green: 75 };
 const FOOD_BANDS: MarginBands = { red: 55, green: 65 };
 const SWEETS_BANDS: MarginBands = { red: 45, green: 55 };
 const DEFAULT_BANDS: MarginBands = FOOD_BANDS;
+// Costings → OTHER: bought-in items, costed on the SWEETS tab (SweetsCostings.gs), one band each.
+// Retail beans run thinner than café items; drinks sit with sweets; merch in between.
+const OTHER_GROUPS = [
+  { cat: 'Sweets',      label: 'Sweets',      bands: SWEETS_BANDS },
+  { cat: 'Cold Drinks', label: 'Cold drinks', bands: { red: 45, green: 55 } },
+  { cat: 'Merchandise', label: 'Merch',       bands: { red: 40, green: 50 } },
+  { cat: 'Beans',       label: 'Beans',       bands: { red: 25, green: 35 } },
+] as const;
+type OtherCat = typeof OTHER_GROUPS[number]['cat'];
+const isOtherCat = (c: string): c is OtherCat => OTHER_GROUPS.some(g => g.cat === c);
+const bandsFor = (category: string): MarginBands =>
+  category === 'Coffee' ? COFFEE_BANDS : OTHER_GROUPS.find(g => g.cat === category)?.bands ?? FOOD_BANDS;
 const bandColor = (m: number, b: MarginBands) => m >= b.green ? 'var(--color-success)' : m >= b.red ? 'var(--color-warning)' : 'var(--color-danger)';
 
 function ProductItem({ p, review, weeklyQty, feePct, simulate, override, onOverride, bands = DEFAULT_BANDS }: { p: CostingProduct; review?: MarginReviewItem; weeklyQty?: number; feePct?: number; simulate?: boolean; override?: number; onOverride?: (price: number) => void; bands?: MarginBands }) {
@@ -2192,8 +2204,10 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
   const isComponent = (p: CostingProduct) => /made in house|component of/i.test(p.notes || '');
   const withMargin  = costings.filter(p => p.margin !== null && !isComponent(p));
   const coffeeItems = [...withMargin].filter(p => p.category === 'Coffee').sort((a, b) => a.margin! - b.margin!);
-  const foodItems   = [...withMargin].filter(p => p.category !== 'Coffee' && p.category !== 'Sweets').sort((a, b) => a.margin! - b.margin!);
-  const sweetsItems = [...withMargin].filter(p => p.category === 'Sweets').sort((a, b) => a.margin! - b.margin!);
+  const foodItems   = [...withMargin].filter(p => p.category !== 'Coffee' && !isOtherCat(p.category)).sort((a, b) => a.margin! - b.margin!);
+  const otherItems  = [...withMargin].filter(p => isOtherCat(p.category));
+  // OTHER products with no cost entered yet (no margin) — listed under the badges so they're not invisible.
+  const otherUncosted = costings.filter(p => p.margin === null && isOtherCat(p.category) && !isComponent(p));
 
   // Margin review lookup (Notion names match costing names — both come from
   // the same DB). Rendered inline on each product tile as qty/wk + −$/wk.
@@ -2207,7 +2221,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
   const coffeeAtRisk = marginReview?.coffeeShortfall
     ?? reviewItems.filter(i => i.category === 'Coffee').reduce((s, i) => s + i.shortfall, 0);
   const foodAtRisk   = marginReview?.foodShortfall
-    ?? reviewItems.filter(i => i.category !== 'Coffee' && i.category !== 'Sweets').reduce((s, i) => s + i.shortfall, 0);
+    ?? reviewItems.filter(i => i.category !== 'Coffee' && !isOtherCat(i.category)).reduce((s, i) => s + i.shortfall, 0);
   const coffeeAtRiskPct  = marginReview?.coffeeShortfallPct;
   const foodAtRiskPct    = marginReview?.foodShortfallPct;
   const coffeeUncosted   = marginReview?.unmatchedCoffeeCount ?? 0;
@@ -2373,8 +2387,9 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
   // the summary badges keep showing the full-category figures.
   const [coffeeQuery, setCoffeeQuery] = useState('');
   const [foodQuery, setFoodQuery] = useState('');
-  const [sweetsQuery, setSweetsQuery] = useState('');
-  const [costingCat, setCostingCat] = useState<'coffee' | 'food' | 'sweets'>('coffee');
+  const [otherQuery, setOtherQuery] = useState('');
+  const [costingCat, setCostingCat] = useState<'coffee' | 'food' | 'other'>('coffee');
+  const [otherGroup, setOtherGroup] = useState<OtherCat>('Sweets');
   // Deep-link from a "Review pricing" to-do: switch to the item's category tab and
   // filter that tab's list down to it. Adjust-state-on-prop-change pattern (no effect).
   const [focusNonce, setFocusNonce] = useState<number | null>(null);
@@ -2382,15 +2397,19 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
     setFocusNonce(focus.nonce);
     const fp = costings.find(p => p.name === focus.name);
     if (fp) {
-      const cat = fp.category === 'Coffee' ? 'coffee' : fp.category === 'Sweets' ? 'sweets' : 'food';
+      const cat = fp.category === 'Coffee' ? 'coffee' : isOtherCat(fp.category) ? 'other' : 'food';
       setCostingCat(cat);
-      (cat === 'coffee' ? setCoffeeQuery : cat === 'sweets' ? setSweetsQuery : setFoodQuery)(fp.name);
+      if (isOtherCat(fp.category)) setOtherGroup(fp.category);
+      (cat === 'coffee' ? setCoffeeQuery : cat === 'other' ? setOtherQuery : setFoodQuery)(fp.name);
     }
   }
   const matchName = (p: CostingProduct, q: string) => p.name.toLowerCase().includes(q.trim().toLowerCase());
   const coffeeShown = coffeeQuery.trim() ? coffeeItems.filter(p => matchName(p, coffeeQuery)) : coffeeItems;
   const foodShown   = foodQuery.trim()   ? foodItems.filter(p => matchName(p, foodQuery))     : foodItems;
-  const sweetsShown = sweetsQuery.trim() ? sweetsItems.filter(p => matchName(p, sweetsQuery)) : sweetsItems;
+  const group       = OTHER_GROUPS.find(g => g.cat === otherGroup)!;
+  const groupItems  = otherItems.filter(p => p.category === otherGroup).sort((a, b) => a.margin! - b.margin!);
+  const groupShown  = otherQuery.trim() ? groupItems.filter(p => matchName(p, otherQuery)) : groupItems;
+  const groupUncosted = otherUncosted.filter(p => p.category === otherGroup);
 
   // Supplier Prices: search + group-by-supplier
   const [priceQuery, setPriceQuery] = useState('');
@@ -2441,7 +2460,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
       {([
         { key: 'coffee', label: 'COFFEE', count: coffeeItems.length },
         { key: 'food',   label: 'FOOD',   count: foodItems.length },
-        { key: 'sweets', label: 'SWEETS', count: sweetsItems.length },
+        { key: 'other',  label: 'OTHER',  count: otherItems.length },
       ] as const).map(({ key, label, count }) => {
         const selected = costingCat === key;
         return (
@@ -2474,11 +2493,34 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
               header={<>{categoryTabs}<MarginBadges items={foodItems} atRisk={foodAtRisk} atRiskPct={foodAtRiskPct} week={reviewWeek} paymentFees={paymentFees} bands={FOOD_BANDS} /></>}
               search={{ value: foodQuery, onChange: setFoodQuery, placeholder: 'Search food products' }} />
           </div>
-          {/* Sweets (bought-in) — GP ex-GST, own bands */}
-          <div style={{ display: costingCat === 'sweets' ? 'block' : 'none' }}>
-            <ProductColumn items={sweetsShown} fill reviews={reviewMap} sales={salesMap} feePct={feePct} bands={SWEETS_BANDS}
-              header={<>{categoryTabs}<MarginBadges items={sweetsItems} week={reviewWeek} paymentFees={paymentFees} bands={SWEETS_BANDS} /></>}
-              search={{ value: sweetsQuery, onChange: setSweetsQuery, placeholder: 'Search sweets' }} />
+          {/* Other — bought-in sweets, cold drinks, merch, beans. GP ex-GST, each group its own bands. */}
+          <div style={{ display: costingCat === 'other' ? 'block' : 'none' }}>
+            <ProductColumn items={groupShown} fill reviews={reviewMap} sales={salesMap} feePct={feePct} bands={group.bands}
+              header={<>
+                {categoryTabs}
+                <div className="flex gap-1.5 mb-2 flex-wrap" role="tablist" aria-label="Other group">
+                  {OTHER_GROUPS.map(g => {
+                    const on = g.cat === otherGroup;
+                    const n = otherItems.filter(p => p.category === g.cat).length;
+                    return (
+                      <button key={g.cat} role="tab" aria-selected={on} onClick={() => setOtherGroup(g.cat)}
+                        className="rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
+                        style={{ ...glassTileStyle, ...(on ? glassSelectedStyle : {}), color: 'var(--color-ink-label)' }}>
+                        {g.label}
+                        <span style={{ color: 'var(--color-ink-muted)', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <MarginBadges items={groupItems} week={reviewWeek} paymentFees={paymentFees} bands={group.bands} />
+                {groupUncosted.length > 0 && (
+                  <p className="text-[11px] mb-2 px-1 leading-snug" style={{ color: 'var(--color-ink-muted)' }}
+                    title="Enter PACK PRICE and PORTIONS on the SWEETS tab of the Food Costings sheet">
+                    Needs a cost: {groupUncosted.map(p => p.name).join(', ')}
+                  </p>
+                )}
+              </>}
+              search={{ value: otherQuery, onChange: setOtherQuery, placeholder: `Search ${group.label.toLowerCase()}` }} />
           </div>
         </Card>
       </div>
@@ -3537,11 +3579,11 @@ export default function Home() {
   // ── Launcher tile metadata (counts + attention dots) ──
   const costMargin   = costings.filter(p => p.margin !== null);
   const coffeeAlert  = costMargin.some(p => p.category === 'Coffee' && p.margin! < COFFEE_BANDS.red);
-  const isFood       = (p: CostingProduct) => p.category !== 'Coffee' && p.category !== 'Sweets';
+  const isFood       = (p: CostingProduct) => p.category !== 'Coffee' && !isOtherCat(p.category);
   const foodAlert    = costMargin.some(p => isFood(p) && p.margin! < FOOD_BANDS.red);
-  const sweetsAlert  = costMargin.some(p => p.category === 'Sweets' && p.margin! < SWEETS_BANDS.red);
+  const otherAlert   = costMargin.some(p => isOtherCat(p.category) && p.margin! < bandsFor(p.category).red);
   // Launcher badge = products in the red (below their category's margin floor), not the total tracked.
-  const costingsRedCount = costMargin.filter(p => p.margin! < (p.category === 'Coffee' ? COFFEE_BANDS.red : p.category === 'Sweets' ? SWEETS_BANDS.red : FOOD_BANDS.red)).length;
+  const costingsRedCount = costMargin.filter(p => p.margin! < bandsFor(p.category).red).length;
   // Launcher badge = suppliers' prices that shifted in the last 7 days (not the total tracked).
   const supplierCount = supplierShifted;
   const supplierAlert = (priceDrift?.warnings?.length ?? 0) > 0;
@@ -3824,7 +3866,7 @@ export default function Home() {
           {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="shopping" chip={48} glyph={26} />} title="Shopping List" badgeText={shoppingBadge || undefined} active={openWidgets.has('shopping')} onClick={() => toggleWidget('shopping')} />}
           <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Suppliers" badgeText={supplierCount || undefined} alert={supplierAlert || (!isPartner && invoiceChecks > 0)} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
-          <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || sweetsAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
+          <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || otherAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
           {!isPartner && <LauncherTile icon={<WidgetIcon name="socials" chip={48} glyph={26} />} title="Socials" badgeText={googlePending || undefined} alert={googlePending > 0} active={openWidgets.has('socials')} onClick={() => toggleWidget('socials')} />}
           <LauncherTile icon={<WidgetIcon name="flash" chip={48} glyph={26} />} title="Weekly Flash" badgeText={weeklyFlash?.salesWoW != null ? `${weeklyFlash.salesWoW >= 0 ? '+' : ''}${weeklyFlash.salesWoW.toFixed(0)}%` : undefined} active={openWidgets.has('flash')} onClick={() => toggleWidget('flash')} />
           <LauncherTile icon={<WidgetIcon name="document" chip={48} glyph={26} />} title="The Document" badgeText={docBalance != null && Math.abs(docBalance) >= 1 ? `${docBalance > 0 ? '+' : '−'}$${Math.round(Math.abs(docBalance))}` : undefined} active={openWidgets.has('document')} onClick={() => toggleWidget('document')} />

@@ -18,6 +18,12 @@
  *   listSquareSweetCandidates() — diagnostic: logs Square items that look like
  *                                sweets, with variations + prices, to fix mapping.
  *
+ * Dec 2026: the tab also holds the costings widget's OTHER section — bought-in
+ * cold drinks, merchandise and retail beans. CATEGORY (col O) picks the Notion
+ * category (blank = Sweets). Only Sweets rows include a takeaway bag in COST.
+ * Pack prices auto-update from Seven Seeds (bean bags, by product code) and
+ * 5Ways (drinks, by item code); others are typed in by hand.
+ *
  * GP% here is EX-GST on both sides (cost ex GST ÷ sell ex GST) — the correct
  * margin for GST-taxable bought-in sweets. Bands: red <45%, amber 45–55%, green 55%+.
  */
@@ -29,20 +35,23 @@ var SWEETS_FIRST   = 4;
 var SWEETS_DB_ID   = '8f16358a47e54062b5fe1ce7a7480754';
 var SWEETS_CATEGORY = 'Sweets';
 var SWEETS_MAX_JUMP = 0.40;      // skip (and log) invoice prices that move >40% in one go
+// Notion categories this tab owns — the costings widget's OTHER section.
+var SWEETS_OTHER_CATEGORIES = ['Sweets', 'Cold Drinks', 'Merchandise', 'Beans'];
 
 // Column positions (1-based)
 var SW = {
   ITEM: 1, SUPPLIER: 2, MATCH: 3, PACK: 4, INCL_GST: 5, PORTIONS: 6, FREIGHT: 7,
-  COST: 8, SELL: 9, GP: 10, SQ_ITEM: 11, SQ_VAR: 12, LAST_INV: 13, STATUS: 14,
+  COST: 8, SELL: 9, GP: 10, SQ_ITEM: 11, SQ_VAR: 12, LAST_INV: 13, STATUS: 14, CATEGORY: 15,
 };
 var SWEETS_HEADERS = [
   'ITEM (NOTION NAME)', 'SUPPLIER', 'INVOICE MATCH (regex)', 'PACK PRICE (AS INVOICED)',
   'PRICE INCL GST? (Y/N)', 'PORTIONS PER PACK', 'FREIGHT %', 'COST / PORTION (EX GST)',
-  'SELL PRICE (INC GST)', 'GP % (EX GST)', 'SQUARE ITEM', 'SQUARE VARIATION', 'LAST INVOICE', 'STATUS',
+  'SELL PRICE (INC GST)', 'GP % (EX GST)', 'SQUARE ITEM', 'SQUARE VARIATION', 'LAST INVOICE', 'STATUS', 'CATEGORY',
 ];
 
 // Seed rows — prices from invoices as at 6 Nov 2026; sell prices as set 6 Nov 2026.
-// [item, supplier, match, pack, inclGst, portions, freight%, sell, squareItem, squareVariation, lastInvoice]
+// [item, supplier, match, pack, inclGst, portions, freight%, sell, squareItem, squareVariation, lastInvoice, category?]
+// category defaults to Sweets. A blank pack/portions = not costed yet (shown as "needs a cost").
 var SWEETS_SEED = [
   ['COOKIE (MARSHY)',          'Candied Bakery', 'Choc Marshmallow',        2.75,  'Y', 1,  0, 5.50,  'Cookie',  'Marsh',  '2026-11-05'],
   ['BROWNIE',                  'Candied Bakery', 'Brownie SLAB',            55.00, 'Y', 20, 0, 6.50,  'Brownie', '',       '2026-11-05'],
@@ -56,6 +65,31 @@ var SWEETS_SEED = [
   ['ALMOND CROISSANT',         'Noisette',       'ALMOND croissant',        3.43,  'N', 1,  3, 8.50,  'Almond Croissant', '', '2026-11-07'],
   ['PORTUGUESE TART',          'Noisette',       'Portuguese Tart',         3.59,  'N', 1,  3, 7.00,  'Portuguese Tart', '',  '2026-11-07'],
   ['FRIAND (BLACKBERRY)',      'Dench',          'Blackberry Friand',       20.43, 'N', 6,  0, 6.50,  'Friand',  '',       '2026-11-04'],
+
+  // ── OTHER (added 9 Dec 2026) ──
+  // Cold drinks — 5Ways cartons of 24 (match = 5Ways item code), ex GST.
+  ['ARANCIATA ROSSA',     '5Ways',       'SPAR330',          43.60, 'N', 24, 0, 5.00,  'Aranciata Rossa',  '', '2026-12-08', 'Cold Drinks'],
+  ['MINERAL WATER',       '5Ways',       'SPMW',             53.70, 'N', 24, 0, 6.00,  'Mineral Water',    '', '2026-12-08', 'Cold Drinks'],
+  ['WATER',               '5Ways',       'APNMW',            38.16, 'N', 24, 0, 4.00,  'Water',            '', '2026-12-08', 'Cold Drinks'],
+  ['ORANGE JUICE',        'Redi Milk',   '',                 35.60, 'N', '', 0, 7.00,  'Orange Juice',     '', '2026-12-08', 'Cold Drinks'],
+  ['COKE',                '',            '',                 '',    'N', '', 0, 4.00,  'Coke',             '', '',           'Cold Drinks'],
+  ['COKE ZERO SUGAR',     '',            '',                 '',    'N', '', 0, 4.00,  'Coke Zero Sugar',  '', '',           'Cold Drinks'],
+  ['YUMBO',               '',            '',                 '',    'N', '', 0, 5.00,  'Yumbo',            '', '',           'Cold Drinks'],
+  // Retail beans — Seven Seeds (match = product code), GST-free on the invoice.
+  ['GOLDEN GATE (250G)',  'Seven Seeds', 'GG-BL-250G',       14.00, 'N', 1,  0, 21.00, 'Golden Gate',      '', '2026-12-01', 'Beans'],
+  ['GOLDEN GATE (1KG)',   'Seven Seeds', 'GG-BL-1KG',        46.00, 'N', 1,  0, 72.00, '1 KG GG',          '', '2026-12-01', 'Beans'],
+  ['F BOMB FILTER (250G)','Seven Seeds', 'F_BOMB-BL-250G',   18.00, 'N', 1,  0, 25.00, 'F BOMB Filter Blend', '', '2026-12-01', 'Beans'],
+  ['DECAF (250G)',        'Seven Seeds', 'DECAF-MTMBO-250G', '',    'N', 1,  0, 24.00, 'Decaf',            '', '',           'Beans'],
+  ['DRIP BAGS',           'Seven Seeds', '',                 '',    'N', '', 0, 15.00, 'Seven Seeds Drip Bags', '', '',      'Beans'],
+  // Merchandise — enter PACK PRICE (+ PORTIONS) on the tab to cost them.
+  ['BLACK CLASSIC TEE',   '', '', '', 'N', '', 0, 45.00, "Black G'DAY TIGER Classic Tee", '', '', 'Merchandise'],
+  ['WHITE CLASSIC TEE',   '', '', '', 'N', '', 0, 45.00, "White G'DAY TIGER Classic Tee", '', '', 'Merchandise'],
+  ['SUNSHINE TEE',        '', '', '', 'N', '', 0, 45.00, 'Coffee, Sangas, Sunshine Tee',  '', '', 'Merchandise'],
+  ['DAD CAP',             '', '', '', 'N', '', 0, 40.00, 'Dad Cap',                       '', '', 'Merchandise'],
+  ['DINER MUG',           '', '', '', 'N', '', 0, 35.00, 'Diner Mug',                     '', '', 'Merchandise'],
+  ['MILK GLASS MUG',      '', '', '', 'N', '', 0, 35.00, 'Milk Glass Mug',                '', '', 'Merchandise'],
+  ['ACME CUP & SAUCER',   '', '', '', 'N', '', 0, 40.00, 'ACME Cup & Saucer',             '', '', 'Merchandise'],
+  ['FRANK GREEN CERAMIC CUP', '', '', '', 'N', '', 0, 45.95, 'Frank Green Ceramic Cup',   '', '', 'Merchandise'],
 ];
 
 // Supplier → Drive folder (by name, inside "Supplier Invoices", same as the
@@ -65,6 +99,9 @@ var SWEETS_SUPPLIERS = [
   { name: 'Little Bertha',  folderName: 'Little Bertha',  filter: /Invoice/i },
   { name: 'Dench',          folderId: '1Kes-5QAHFTHZi_dL__BcasZbVWKvSOcX', filter: /Invoice/i },
   { name: 'Noisette',       folderName: 'Noisette',       filter: /Invoice/i },
+  // OTHER: retail bean bags by Seven Seeds product code; drinks by 5Ways item code.
+  { name: 'Seven Seeds',    folderId: '1vUmERqIJC09Roy1GaymUbP0xuPmui0Ok', filter: /Invoice INV/i },
+  { name: '5Ways',          folderId: '1nD4Mp3Un5Ixai9nP1-t3UuiRUeNQ67D4', filter: /TAX INVOICE/i, byItemCode: true },
 ];
 
 // ─── SETUP ────────────────────────────────────────────────────────────────────
@@ -90,6 +127,7 @@ function setupSweetsSheet() {
     sh.getRange(r, SW.ITEM, 1, 7).setValues([[s[0], s[1], s[2], s[3], s[4], s[5], s[6]]]);
     sh.getRange(r, SW.SELL).setValue(s[7]);
     sh.getRange(r, SW.SQ_ITEM, 1, 3).setValues([[s[8], s[9], s[10]]]);
+    sh.getRange(r, SW.CATEGORY).setValue(s[11] || 'Sweets');
     writeSweetsFormulas_(sh, r);
   }
   formatSweetsSheet_(sh);
@@ -103,6 +141,17 @@ function setupSweetsSheet() {
 function ensureSweetsRows_(log) {
   var sh = SpreadsheetApp.openById(SWEETS_SS_ID).getSheetByName(SWEETS_TAB);
   if (!sh) return 0;
+  // Dec 2026: tabs made before the CATEGORY column get it (existing rows = Sweets),
+  // and every row's formulas are rewritten so only Sweets carry the takeaway bag.
+  if (!String(sh.getRange(SWEETS_HDR_ROW, SW.CATEGORY).getValue()).trim()) {
+    sh.getRange(SWEETS_HDR_ROW, SW.CATEGORY).setValue('CATEGORY').setFontWeight('bold').setBackground('#f3f3f3');
+    for (var mr = SWEETS_FIRST; mr <= sh.getLastRow(); mr++) {
+      if (!String(sh.getRange(mr, SW.ITEM).getValue()).trim()) continue;
+      if (!String(sh.getRange(mr, SW.CATEGORY).getValue()).trim()) sh.getRange(mr, SW.CATEGORY).setValue('Sweets');
+      writeSweetsFormulas_(sh, mr);
+    }
+    if (log) log.push('[Sweets] CATEGORY column added');
+  }
   var props = PropertiesService.getScriptProperties();
   var known = {};
   try { JSON.parse(props.getProperty('SWEETS_KNOWN') || '[]').forEach(function (n) { known[n] = 1; }); } catch (e) {}
@@ -124,6 +173,7 @@ function ensureSweetsRows_(log) {
     sh.getRange(r, SW.ITEM, 1, 7).setValues([[s[0], s[1], s[2], s[3], s[4], s[5], s[6]]]);
     sh.getRange(r, SW.SELL).setValue(s[7]);
     sh.getRange(r, SW.SQ_ITEM, 1, 3).setValues([[s[8], s[9], s[10]]]);
+    sh.getRange(r, SW.CATEGORY).setValue(s[11] || 'Sweets');
     writeSweetsFormulas_(sh, r);
     known[name] = 1; added++;
     if (log) log.push('[Sweets] added row: ' + s[0]);
@@ -157,7 +207,8 @@ function writeSweetsFormulas_(sh, r) {
   sh.getRange(r, SW.COST).setFormula(
     '=IF(OR(' + A(SW.PACK) + '="",' + A(SW.PORTIONS) + '=""),"",' +
     'ROUND(IF(UPPER(' + A(SW.INCL_GST) + ')="Y",' + A(SW.PACK) + '/1.1,' + A(SW.PACK) + ')/' +
-    A(SW.PORTIONS) + '*(1+N(' + A(SW.FREIGHT) + ')/100)+' + SWEETS_BAG_EXPR_ + ',4))');
+    A(SW.PORTIONS) + '*(1+N(' + A(SW.FREIGHT) + ')/100)+' +
+    'IF(OR(' + A(SW.CATEGORY) + '="",UPPER(' + A(SW.CATEGORY) + ')="SWEETS"),' + SWEETS_BAG_EXPR_ + ',0),4))');
   sh.getRange(r, SW.GP).setFormula(
     '=IF(OR(' + A(SW.COST) + '="",' + A(SW.SELL) + '=""),"",ROUND((1-' + A(SW.COST) + '/(' + A(SW.SELL) + '/1.1))*100,1))');
   sh.getRange(r, SW.STATUS).setFormula(
@@ -192,6 +243,7 @@ function readSweetsRows_() {
       pack: num(v[SW.PACK - 1]), cost: num(v[SW.COST - 1]), sell: num(v[SW.SELL - 1]), gp: num(v[SW.GP - 1]),
       squareItem: String(v[SW.SQ_ITEM - 1] || '').trim(), squareVar: String(v[SW.SQ_VAR - 1] || '').trim(),
       lastInv: v[SW.LAST_INV - 1],
+      category: String(v[SW.CATEGORY - 1] || '').trim() || SWEETS_CATEGORY,
     });
   });
   return { sheet: sh, rows: rows };
@@ -248,7 +300,7 @@ function scanSweetsInvoices_(log) {
         // Never let an invoice older than the one already recorded overwrite this row.
         var rowLast = sweetsYmd_(r.lastInv);
         if (invDate && rowLast && invDate < rowLast) return;
-        var unit = sweetsExtractUnitPrice_(flat, r.match);
+        var unit = sup.byItemCode ? sweets5WaysPrice_(text, r.match) : sweetsExtractUnitPrice_(flat, r.match);
         if (unit === null) return;
         var old = r.pack;
         if (old && Math.abs(unit - old) / old > SWEETS_MAX_JUMP) {
@@ -299,6 +351,39 @@ function sweetsExtractUnitPrice_(flatText, matchSrc) {
     break;
   }
   return best;
+}
+
+// 5Ways invoices: the line whose item code is exactly `code` (e.g. SPMW) → its unit price.
+function sweets5WaysPrice_(text, code) {
+  var C = String(code || '').toUpperCase().trim();
+  if (!C) return null;
+  var line = parse5WaysLines(text).filter(function (it) { return String(it.itemCode || '').toUpperCase().trim() === C; })[0];
+  return line && line.unitPrice > 0 ? Math.round(line.unitPrice * 100) / 100 : null;
+}
+
+// Item codes the tab prices for a supplier — the 5Ways scanner uses this so they
+// don't show as NEW SKUs. Cached per execution.
+function sweetsTracksCode_(supplier, code) {
+  if (!sweetsTracksCode_._codes) {
+    sweetsTracksCode_._codes = {};
+    try {
+      readSweetsRows_().rows.forEach(function (r) {
+        if (r.match) sweetsTracksCode_._codes[(r.supplier + '|' + r.match).toUpperCase()] = 1;
+      });
+    } catch (e) { /* tab missing — nothing tracked */ }
+  }
+  return !!sweetsTracksCode_._codes[(supplier + '|' + String(code || '').trim()).toUpperCase()];
+}
+
+// Drop NEW SKU entries for codes the tab now prices (e.g. SPMW after it was added here).
+function sweetsClearTrackedSkus_(log) {
+  var props = PropertiesService.getScriptProperties();
+  var list = JSON.parse(props.getProperty('unmappedSkus') || '[]');
+  var kept = list.filter(function (s) { return !(s.code && sweetsTracksCode_(s.supplier, s.code)); });
+  if (kept.length === list.length) return 0;
+  props.setProperty('unmappedSkus', JSON.stringify(kept));
+  if (log) log.push('[Sweets] cleared ' + (list.length - kept.length) + ' NEW SKU tile(s) now costed here');
+  return list.length - kept.length;
 }
 
 // Re-read the last 45 days of sweets invoices (after a parser change).
@@ -397,6 +482,7 @@ function syncSweetsToNotion() {
   var log = [];
   try { ensureSweetsRows_(log); } catch (e) { log.push('[Sweets] add-rows error: ' + e.message); }
   try { syncSweetsSquarePrices_(log); } catch (e) { log.push('[Sweets/Square] error: ' + e.message); }
+  try { if (sweetsClearTrackedSkus_(log)) syncDriftToNotion(); } catch (e) { log.push('[Sweets] NEW SKU clear error: ' + e.message); }
 
   var data = readSweetsRows_();
   if (!data.sheet) return 'Sweets sync: SWEETS tab missing — run setupSweetsSheet()';
@@ -407,7 +493,7 @@ function syncSweetsToNotion() {
 
   data.rows.forEach(function (r) {
     var page = pages[r.name.toUpperCase()];
-    var props = { 'Category': { select: { name: SWEETS_CATEGORY } } };
+    var props = { 'Category': { select: { name: r.category } } };
     if (r.sell !== null) props['Sell Price'] = { number: Math.round(r.sell * 100) / 100 };
     if (r.cost !== null) props['Cost'] = { number: Math.round(r.cost * 100) / 100 };
     if (r.gp !== null)   props['Profit %'] = { number: Math.round(r.gp * 10) / 10 };
@@ -420,7 +506,7 @@ function syncSweetsToNotion() {
       return;
     }
 
-    var sameCat  = page.category === SWEETS_CATEGORY;
+    var sameCat  = page.category === r.category;
     var sameSell = r.sell === null || (page.sell !== null && Math.abs(page.sell - r.sell) < 0.005);
     var sameCost = r.cost === null || (page.cost !== null && Math.abs(page.cost - r.cost) < 0.005);
     var samePct  = r.gp === null   || (page.pct  !== null && Math.abs(page.pct - r.gp) < 0.05);
@@ -446,10 +532,10 @@ function syncSweetsToNotion() {
 function sweetsNotionPages_(key) {
   var out = {}, cursor = null;
   do {
-    var body = { page_size: 100, filter: { or: [
-      { property: 'Category', select: { equals: SWEETS_CATEGORY } },
-      { property: 'Category', select: { equals: 'Food' } },
-    ] } };
+    // This tab's categories, plus Food (bought-in pages first made there, e.g. Orange Juice, move across).
+    var body = { page_size: 100, filter: { or: SWEETS_OTHER_CATEGORIES.concat(['Food']).map(function (c) {
+      return { property: 'Category', select: { equals: c } };
+    }) } };
     if (cursor) body.start_cursor = cursor;
     var d = sweetsNotion_('post', 'databases/' + SWEETS_DB_ID + '/query', key, body);
     if (d.object === 'error') throw new Error('Notion query error: ' + d.message);

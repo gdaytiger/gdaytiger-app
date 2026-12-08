@@ -430,7 +430,8 @@ function scanFoodSuppliers(cutoffOverride) {
       });
       recordUnmappedItems_('5Ways', items, function (it) {
         return fiveWaysEffective.some(function (m) { return matchesAny(it.itemCode, m.match); })
-            || FIVEWAYS_COFFEE_MAP.some(function (m) { return matchesAny(it.itemCode, m.match); });
+            || FIVEWAYS_COFFEE_MAP.some(function (m) { return matchesAny(it.itemCode, m.match); })
+            || sweetsTracksCode_('5Ways', it.itemCode);   // cold drinks on the SWEETS tab (costings → Other)
       }, log);
     });
   } catch(e) { log.push('ERROR (5Ways): ' + e.message); }
