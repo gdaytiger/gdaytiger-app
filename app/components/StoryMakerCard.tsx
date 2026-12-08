@@ -760,9 +760,9 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
             style={{ aspectRatio: '9 / 16', height: 'auto', touchAction: 'none', cursor: bg ? 'grab' : 'default', boxShadow: 'var(--shadow-float)' }}
             aria-label="Story preview — drag to reposition the photo"
           />
-          <div className="text-[11px] text-center" style={{ color: 'var(--color-ink-muted)' }}>
-            {photo ? `${photo.name}${photo.hiRes ? '' : ' · preview size'}${busy === 'photo' ? ' · loading full size…' : ''} · drag to move` : ''}
-          </div>
+          {photo && busy === 'photo' && (
+            <div className="text-[11px] text-center" style={{ color: 'var(--color-ink-muted)' }}>Loading full size…</div>
+          )}
           <div className="flex gap-2 flex-wrap justify-start self-stretch">
             <button style={btn} disabled={!!busy && busy !== 'photo'} onClick={exportStory}
               title={saveMode === 'share' ? 'Opens the share sheet — Instagram, Save Image or Save to Files' : saveMode === 'folder' ? `Saves into ${folderName ? `“${folderName}”` : 'a folder you pick'} and clears stories older than ${KEEP_DAYS} days` : 'Downloads the JPG'}>
