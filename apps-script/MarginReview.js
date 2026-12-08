@@ -206,21 +206,36 @@ var MR_EXTRA_MAP = (function () {
       recipes: ['TAKEAWAY ' + v.base + ' (LARGE)', 'DINE IN ' + v.base + ' (LARGE)'] });
   });
 
-  // Matcha rung on the takeaway iced latte button ("Iced Latte (TAKEAWAY) LARGE +MATCHA") is
-  // just a takeaway matcha (Jonathan, Dec 2026). Large → the takeaway ICED MATCHA (LARGE)
-  // costing; there's no small iced matcha costing, so small → TAKEAWAY MATCHA. Milk modifiers
-  // stack (Matcha+Oat → OAT … MATCHA).
+  // ── Matcha: the 7 Square options (Jonathan, Dec 2026) ─────────────────────────
+  //   Hot dine in   'Matcha' / 'Matcha' LARGE            → DINE IN MATCHA / (LARGE)        (here)
+  //   Hot takeaway  'TA White' / 'LG White' + Matcha     → TAKEAWAY MATCHA / (LARGE)       (COFFEE_SQUARE_MAP)
+  //   Iced dine in  'Iced Latte (DINE IN)' + Matcha, small and LARGE → DINE IN ICED MATCHA (LARGE)
+  //                 (LARGE is in COFFEE_SQUARE_MAP; there's no small iced matcha costing, so the
+  //                 small button uses the large one — the only iced matcha recipe)
+  //   Iced takeaway 'Iced Latte (TAKEAWAY)' + Matcha (one option) → TAKEAWAY ICED MATCHA (LARGE)
+  // Milk modifiers stack (Matcha+Oat → OAT … MATCHA).
   [
     { milk: [],         pre: '' },
     { milk: ['Soy'],    pre: 'SOY ' },
     { milk: ['Oat'],    pre: 'OAT ' },
     { milk: ['Almond'], pre: 'ALMOND ' },
   ].forEach(function (v) {
-    var mods = ['Matcha'].concat(v.milk);
-    entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: mods,
-      recipes: ['TAKEAWAY ' + v.pre + 'MATCHA', 'DINE IN ' + v.pre + 'MATCHA'] });
-    entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: mods, variation: 'Large',
-      recipes: ['TAKEAWAY ' + v.pre + 'ICED MATCHA (LARGE)', 'DINE IN ' + v.pre + 'ICED MATCHA (LARGE)', 'TAKEAWAY ' + v.pre + 'MATCHA (LARGE)'] });
+    var withMatcha = ['Matcha'].concat(v.milk);
+    // Hot dine in: its own 'Matcha' item (with or without a Matcha modifier on it).
+    [v.milk, withMatcha].forEach(function (mods) {
+      entries.push({ squareItem: 'Matcha', modifiers: mods,
+        recipes: ['DINE IN ' + v.pre + 'MATCHA', 'TAKEAWAY ' + v.pre + 'MATCHA'] });
+      entries.push({ squareItem: 'Matcha', modifiers: mods, variation: 'Large',
+        recipes: ['DINE IN ' + v.pre + 'MATCHA (LARGE)', 'TAKEAWAY ' + v.pre + 'MATCHA (LARGE)'] });
+    });
+    // Iced dine in, small button.
+    entries.push({ squareItem: 'Iced Latte (DINE IN)', modifiers: withMatcha,
+      recipes: ['DINE IN ' + v.pre + 'ICED MATCHA (LARGE)', 'TAKEAWAY ' + v.pre + 'ICED MATCHA (LARGE)'] });
+    // Iced takeaway: one option, whatever size it rings as.
+    [null, 'Large'].forEach(function (variation) {
+      entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: withMatcha, variation: variation,
+        recipes: ['TAKEAWAY ' + v.pre + 'ICED MATCHA (LARGE)', 'DINE IN ' + v.pre + 'ICED MATCHA (LARGE)'] });
+    });
   });
 
   // Chai — never wired in COFFEE_SQUARE_MAP (see its TODO). Rings through
