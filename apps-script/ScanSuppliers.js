@@ -993,7 +993,11 @@ function scanAbicorText_(text, log, label) {
   const blob = text.replace(/\r/g, ' ').replace(/\n/g, ' ').replace(/\s+/g, ' ');
   const re   = /GST\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)/g;
   const items = [];
-  let lastEnd = 0, m;
+  // Start after the column headers ("… Unit Price Extended Price"), so the first line's
+  // description isn't prefixed with Trio's address block.
+  const hdr = /Extended\s+Price/i.exec(blob);
+  let lastEnd = hdr ? hdr.index + hdr[0].length : 0, m;
+  re.lastIndex = lastEnd;
   while ((m = re.exec(blob)) !== null) {
     const unitPrice = parseFloat(m[2]);
     if (unitPrice > 0 && unitPrice < 10000) {
@@ -1026,6 +1030,7 @@ function scanAbicorText_(text, log, label) {
   // Log unmatched lines for future mapping
   items.forEach(item => {
     if (item.unitPrice <= 0.50) return;
+    if (/FUEL\s+LEVY/i.test(item.description)) return;   // delivery surcharge, not a product
     const inFoodMap   = abicorFoodEffective.some(map => matchesAny(item.description, map.match));
     const inCoffeeMap = ABICOR_COFFEE_MAP.some(map => matchesAny(item.description, map.match));
     if (!inFoodMap && !inCoffeeMap) {
