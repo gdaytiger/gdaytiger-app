@@ -284,8 +284,13 @@ function loadScannerMapRows_() {
         const match    = String(data[r][2] || '').trim();
         const cell     = String(data[r][3] || '').trim();
         const note     = String(data[r][4] || '').trim();
+        // F = added-at date. G = price factor (invoice price × factor → cell, for a
+        // different pack size; blank = 1). H = 'replace' when the row swaps a new SKU
+        // in for an existing ingredient (Supplier Prices → NEW SKU → Replace).
+        const factor   = Number(data[r][6]) > 0 ? Number(data[r][6]) : 1;
+        const mode     = String(data[r][7] || '').trim().toLowerCase() === 'replace' ? 'replace' : 'add';
         if (!supplier || !match || !cell) continue;
-        rows.push({ type, supplier, match, cell, note: note || (supplier + ' (custom, via widget)') });
+        rows.push({ type, supplier, match, cell, factor, mode, note: note || (supplier + ' (custom, via widget)') });
       }
     }
   } catch (e) { Logger.log('loadScannerMapRows_ error: ' + e.message); }
@@ -299,7 +304,15 @@ function scannerMapEntriesFor_(supplierName, type) {
   const t = (type || 'food').toLowerCase();
   return loadScannerMapRows_()
     .filter(r => r.type === t && r.supplier.toLowerCase() === supplierName.toLowerCase())
-    .map(r => ({ match: [r.match], cell: r.cell, convert: p => p, note: r.note }));
+    .map(r => ({ match: [r.match], cell: r.cell, convert: p => Math.round(p * r.factor * 100) / 100, note: r.note, mode: r.mode }));
+}
+
+// Static map + widget rows. 'replace' rows go FIRST so the new SKU wins its cell
+// (the scanners take the first match per cell) even if the old SKU is on the same
+// invoice; 'add' rows go after the static map as before.
+function withScannerMap_(staticMap, supplierName, type) {
+  const extra = scannerMapEntriesFor_(supplierName, type);
+  return extra.filter(e => e.mode === 'replace').concat(staticMap, extra.filter(e => e.mode !== 'replace'));
 }
 
 // ─── NEWER SUPPLIERS (Drive, label-search via updateSheetPrice_) ──────────────
@@ -386,11 +399,11 @@ function scanFoodSuppliers(cutoffOverride) {
 
   // Dynamic match rules from the Supplier Prices widget — merged on top of the
   // static maps below, per supplier. See "DYNAMIC SCANNER MAP" note above.
-  const fiveWaysEffective   = FIVEWAYS_MAP.concat(scannerMapEntriesFor_('5Ways', 'food'));
-  const sciclunasEffective  = SCICLUNAS_MAP.concat(scannerMapEntriesFor_('Sciclunas', 'food'));
-  const unclesEffective     = UNCLES_MAP.concat(scannerMapEntriesFor_("Uncle's", 'food'));
-  const woolworthsEffective = WOOLWORTHS_MAP.concat(scannerMapEntriesFor_('Woolworths', 'food'));
-  const denchEffective      = DENCH_MAP.concat(scannerMapEntriesFor_('Dench', 'food'));
+  const fiveWaysEffective   = withScannerMap_(FIVEWAYS_MAP, '5Ways', 'food');
+  const sciclunasEffective  = withScannerMap_(SCICLUNAS_MAP, 'Sciclunas', 'food');
+  const unclesEffective     = withScannerMap_(UNCLES_MAP, "Uncle's", 'food');
+  const woolworthsEffective = withScannerMap_(WOOLWORTHS_MAP, 'Woolworths', 'food');
+  const denchEffective      = withScannerMap_(DENCH_MAP, 'Dench', 'food');
 
   // ── 5Ways (TAX INVOICE PDFs)
   log.push('--- 5WAYS FOODSERVICE ---');
@@ -724,7 +737,7 @@ function scanPfdFromGmail_(cutoff, log) {
   messages.sort((a, b) => b.getDate() - a.getDate());
   log.push(`${messages.length} email(s)`);
 
-  const pfdEffective = PFD_MAP.concat(scannerMapEntriesFor_('PFD Foods', 'food'));
+  const pfdEffective = withScannerMap_(PFD_MAP, 'PFD Foods', 'food');
   const needed = {};
   pfdEffective.forEach(m => { needed[m.cell] = true; });
 
@@ -777,7 +790,7 @@ function scanFaireFromGmail_(cutoff, log) {
   messages.sort((a, b) => b.getDate() - a.getDate());   // newest first — newest price wins
   log.push(`${messages.length} email(s)`);
 
-  const faireEffective = FAIRE_MAP.concat(scannerMapEntriesFor_('Faire', 'food'));
+  const faireEffective = withScannerMap_(FAIRE_MAP, 'Faire', 'food');
   const needed = {};
   faireEffective.forEach(m => { needed[m.cell] = true; });
 
@@ -896,7 +909,7 @@ function rescanFoodLast7Days() {
 function rescan5WaysFood90Days() {
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
   const sheet  = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
-  const maps   = FIVEWAYS_MAP.concat(scannerMapEntriesFor_('5Ways', 'food'));
+  const maps   = withScannerMap_(FIVEWAYS_MAP, '5Ways', 'food');
   const log    = ['--- 5WAYS FOOD (90-day rescan) ---'];
   let updates  = 0;
   const files  = getSortedPdfs(FOLDER_5WAYS, 'TAX INVOICE', cutoff);
@@ -949,7 +962,7 @@ function scanAbicorFromGmail_(log) {
   const coffeeSheet = SpreadsheetApp.openById(SS_COFFEE).getSheetByName(SHEET_COFFEE);
   let updates = 0;
 
-  const abicorFoodEffective = ABICOR_MAP.concat(scannerMapEntriesFor_('Trio Supplies', 'food'));
+  const abicorFoodEffective = withScannerMap_(ABICOR_MAP, 'Trio Supplies', 'food');
 
   // Confirmed format (Apr 2026): "...product desc... GST $ tax $ unitPrice $ extended"
   const blob = text.replace(/\r/g, ' ').replace(/\n/g, ' ').replace(/\s+/g, ' ');
@@ -1582,7 +1595,7 @@ const UNMAPPED_SKU_TTL_DAYS      = 14;
 const UNMAPPED_SKU_CAP           = 60;  // global ceiling across all suppliers
 const UNMAPPED_SKU_PER_SUPPLIER  = 10;  // fairness cap: one supplier can't evict others
 
-function recordUnmappedSku_(supplier, description, price) {
+function recordUnmappedSku_(supplier, description, price, code) {
   if (!description || description.length < 4) return;
   try {
     const props = PropertiesService.getScriptProperties();
@@ -1593,10 +1606,10 @@ function recordUnmappedSku_(supplier, description, price) {
 
     const sig = (supplier + '|' + description.substring(0, 40)).toUpperCase();
     const existing = list.find(function(s) { return s.sig === sig; });
-    if (existing) { existing.date = new Date().toISOString(); existing.price = price; }
+    if (existing) { existing.date = new Date().toISOString(); existing.price = price; if (code) existing.code = String(code); }
     else {
       list.push({ sig: sig, supplier: supplier, description: description.substring(0, 80),
-                  price: price, date: new Date().toISOString() });
+                  price: price, code: code ? String(code) : '', date: new Date().toISOString() });
     }
     list.sort(function(a, b) { return b.date.localeCompare(a.date); });
 
@@ -1626,7 +1639,7 @@ function recordUnmappedItems_(supplier, items, matched, log, ignore) {
     if (matched(item)) return;
     if (ignore && matchesAny(desc, ignore)) { log.push('  IGNORED (' + supplier + '): ' + desc); return; }
     log.push('  NEW SKU (' + supplier + '): ' + desc + ' $' + item.unitPrice);
-    recordUnmappedSku_(supplier, desc, item.unitPrice);
+    recordUnmappedSku_(supplier, desc, item.unitPrice, item.itemCode);
   });
 }
 

@@ -320,6 +320,66 @@ function addCustomIngredient_(payload) {
   return { ok: true, key: key, name: name, price: price, unit: unit || 'unit', supplier: supplier, type: type, category: category, synced: synced, scannerWired: scannerWired };
 }
 
+// ── REPLACE AN EXISTING INGREDIENT WITH A NEW SKU ───────────────────────────
+// Supplier Prices → NEW SKU → "Replace existing". The new invoice line takes over an
+// ingredient that's already in the FOOD costings (e.g. a new grated grana replacing
+// Parmesan Grated): its cell gets the new price now, and a 'replace' ScannerMap row
+// points future invoices of the new SKU at that cell (ahead of the built-in maps).
+// Recipes keep using the same cell, so every costing that uses it re-prices.
+//   payload: { key, price (for the cell), invoicePrice, supplier, matchKeyword, sig }
+// FOOD ingredients only (the catalog + custom ones): coffee cells are fed by fixed parsers.
+function igIngredientCell_(key) {
+  for (var i = 0; i < FOOD_INGREDIENTS.length; i++) {
+    var f = FOOD_INGREDIENTS[i];
+    if (f.key === key) return { cell: ic_colLetter_(f.col) + f.row, name: f.name, type: 'food' };
+  }
+  var data = igGetRegistry_().getDataRange().getValues();
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][0]).trim() !== key) continue;
+    var type = String(data[r][4] || 'food').toLowerCase();
+    return { cell: ic_colLetter_(Number(data[r][6])) + Number(data[r][7]), name: String(data[r][1] || key), type: type };
+  }
+  return null;
+}
+
+function replaceIngredient_(payload) {
+  payload = payload || {};
+  var key = String(payload.key || '').trim();
+  var price = Number(payload.price);
+  var invoicePrice = Number(payload.invoicePrice) || price;
+  var supplier = String(payload.supplier || '').trim();
+  var matchKeyword = String(payload.matchKeyword || '').trim();
+  if (!key) return { ok: false, error: 'choose the ingredient to replace' };
+  if (!isFinite(price) || price <= 0) return { ok: false, error: 'a valid positive price is required' };
+  if (!supplier) return { ok: false, error: 'supplier required' };
+
+  var target = igIngredientCell_(key);
+  if (!target) return { ok: false, error: 'that ingredient can\'t be replaced from here (only FOOD-sheet ingredients)' };
+  if (target.type !== 'food') return { ok: false, error: 'only FOOD-sheet ingredients can be replaced from here' };
+
+  var sheet = igCategorySheet_('food');
+  var range = sheet.getRange(target.cell);
+  var oldPrice = Number(range.getValue()) || null;
+  range.setValue(Math.round(price * 100) / 100);
+
+  var scannerWired = false;
+  if (matchKeyword) {
+    var factor = invoicePrice > 0 ? Math.round((price / invoicePrice) * 10000) / 10000 : 1;
+    try {
+      appendScannerMapRow_('food', supplier, matchKeyword, target.cell,
+        supplier + ' ' + matchKeyword + ' replaces ' + target.name, factor === 1 ? '' : factor, 'replace');
+      scannerWired = true;
+    } catch (e) { Logger.log('appendScannerMapRow_ failed: ' + e.message); }
+  }
+
+  try { removeUnmappedSku_(payload.sig, supplier, payload.description || ''); } catch (e) { /* non-fatal */ }
+  var synced = false;
+  try { syncIngredientPrices(); synced = true; } catch (e) { synced = false; }
+
+  return { ok: true, replaced: target.name, cell: target.cell, oldPrice: oldPrice, price: Math.round(price * 100) / 100,
+           supplier: supplier, synced: synced, scannerWired: scannerWired };
+}
+
 // ── SCANNER MAP WRITER ───────────────────────────────────────────────────────
 // Appends a row to the "ScannerMap" tab (FOOD sheet) that ScanSuppliers.js reads
 // and merges into its static match rules at scan time. Creates the tab on first use.
@@ -328,14 +388,18 @@ function igGetScannerMapSheet_() {
   var sheet = ss.getSheetByName(SCANNER_MAP_TAB);
   if (!sheet) {
     sheet = ss.insertSheet(SCANNER_MAP_TAB);
-    sheet.appendRow(['Type', 'Supplier', 'Match', 'Cell', 'Note', 'Added']);
+    sheet.appendRow(['Type', 'Supplier', 'Match', 'Cell', 'Note', 'Added', 'Factor', 'Mode']);
+  } else if (!sheet.getRange(1, 7).getValue()) {
+    sheet.getRange(1, 7, 1, 2).setValues([['Factor', 'Mode']]);   // tabs made before Dec 2026
   }
   return sheet;
 }
 
-function appendScannerMapRow_(type, supplier, matchKeyword, cellRef, note) {
+// factor: invoice price × factor = the price written to the cell (blank/1 = as invoiced).
+// mode: 'replace' rows take priority over the built-in maps (see withScannerMap_).
+function appendScannerMapRow_(type, supplier, matchKeyword, cellRef, note, factor, mode) {
   var sheet = igGetScannerMapSheet_();
-  sheet.appendRow([type, supplier, matchKeyword, cellRef, note, new Date()]);
+  sheet.appendRow([type, supplier, matchKeyword, cellRef, note, new Date(), factor || '', mode || '']);
   // Any cached read this run is now stale — force the next scan to re-read.
   try { loadScannerMapRows_._rows = null; } catch (e) { /* fn may not be loaded in this exec context */ }
 }

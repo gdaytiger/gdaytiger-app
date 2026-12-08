@@ -16,7 +16,14 @@ type Match = {
 };
 
 type SearchResponse = { ok: boolean; error?: string; matches?: Match[]; count?: number; note?: string };
-type AddResponse = { ok: boolean; error?: string; name?: string; supplier?: string; synced?: boolean; scannerWired?: boolean };
+type AddResponse = { ok: boolean; error?: string; name?: string; supplier?: string; synced?: boolean; scannerWired?: boolean;
+  replaced?: string; oldPrice?: number | null; price?: number };
+// An ingredient already in Supplier Prices (from /api/ingredient-prices).
+export type ExistingIngredient = { key: string; name: string; price: number; unit: string; supplier: string };
+
+// Coffee-sheet keys: those cells are fed by fixed parsers, so they can't be swapped
+// for a new SKU from here (Apps Script replaceIngredient_ only handles FOOD cells).
+const COFFEE_KEY = /^(coffee_beans|chai|chocolate|straw|cup_|lid_|sungold_|happy_soy|alt_dairy_|fbomb|decaf_beans|matcha|milk_gelato)/;
 
 // Title-case a raw query for the default ingredient name.
 function titleCase(s: string) {
@@ -55,16 +62,22 @@ export default function AddIngredientModal({
   onClose,
   onSuccess,
   prefill,
+  ingredients = [],
 }: {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
   // Optional starting values, e.g. from a "NEW SKU" row on the dashboard.
-  prefill?: { query?: string; supplier?: string; price?: number; sig?: string };
+  // From a NEW SKU row, the scan has already read the line: supplier, price, date and
+  // (5Ways) the item code — so no invoice search is needed.
+  prefill?: { query?: string; supplier?: string; price?: number; sig?: string; code?: string; date?: string };
+  // Existing ingredients, for "Replace existing".
+  ingredients?: ExistingIngredient[];
 }) {
+  const fromScan = !!prefill?.query && prefill?.price != null;
   const [query, setQuery] = useState(prefill?.query ?? '');
   const [searching, setSearching] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(fromScan);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [matches, setMatches] = useState<Match[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -77,7 +90,13 @@ export default function AddIngredientModal({
   const [type, setType] = useState<'food' | 'coffee'>('food');
   const [category, setCategory] = useState('');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const [matchKeyword, setMatchKeyword] = useState('');
+  const [matchKeyword, setMatchKeyword] = useState(
+    fromScan ? (prefill?.code || (is5Ways(prefill?.supplier ?? '') ? '' : titleCase(prefill?.query ?? ''))) : '');
+  // Add as a new ingredient, or swap the new SKU in for one already in the costings.
+  const [mode, setMode] = useState<'add' | 'replace'>('add');
+  const [replaceKey, setReplaceKey] = useState('');
+  const replaceable = ingredients.filter(i => !COFFEE_KEY.test(i.key)).sort((a, b) => a.name.localeCompare(b.name));
+  const target = replaceable.find(i => i.key === replaceKey);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,12 +150,13 @@ export default function AddIngredientModal({
     }
   };
 
-  // When opened from a "NEW SKU" row, the description is prefilled — kick off the
-  // invoice search automatically so the matches/confirm form appear straight away.
+  // A NEW SKU row already carries the scanned price, so there's nothing to search for
+  // (the invoice-text search can't read 5Ways' column layout anyway). Only a plain
+  // prefilled query with no price kicks off a search.
   useEffect(() => {
     // Intentional one-shot kickoff on mount; the modal is remounted per-open.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (prefill?.query) runSearch();
+    if (prefill?.query && !fromScan) runSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -150,14 +170,25 @@ export default function AddIngredientModal({
     setMatchKeyword(is5Ways(m.supplier) ? '' : titleCase(query.trim()));
   };
 
-  const canSubmit = name.trim().length >= 2 && Number(price) > 0 && !!category && !submitting;
+  const canSubmit = mode === 'replace'
+    ? !!target && Number(price) > 0 && !submitting
+    : name.trim().length >= 2 && Number(price) > 0 && !!category && !submitting;
 
   const submit = async () => {
     setSubmitting(true); setError(null);
     try {
       const res = await fetch('/api/add-ingredient', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(mode === 'replace' ? {
+          mode: 'replace',
+          replaceKey,
+          price: Number(price),
+          invoicePrice: prefill?.price ?? (selectedIdx != null ? matches[selectedIdx]?.suggestedPrice : undefined) ?? Number(price),
+          supplier: supplier.trim(),
+          matchKeyword: matchKeyword.trim(),
+          sig: prefill?.sig ?? '',
+          description: prefill?.query ?? query.trim(),
+        } : {
           name: name.trim(),
           price: Number(price),
           unit: unit.trim() || 'unit',
@@ -205,7 +236,12 @@ export default function AddIngredientModal({
         {done ? (
           <div className="p-6 text-center">
             <CircleCheck size={36} strokeWidth={2} aria-hidden style={{ display: 'block', margin: '0 auto 8px', color: 'var(--color-success)' }} />
-            <p className="text-sm font-semibold text-gray-800">Added &ldquo;{done.name}&rdquo;{done.supplier ? ` (${done.supplier})` : ''}.</p>
+            <p className="text-sm font-semibold text-gray-800">
+              {done.replaced
+                ? <>&ldquo;{done.replaced}&rdquo; now uses the new {done.supplier} SKU{done.oldPrice != null ? ` — $${done.oldPrice.toFixed(2)} → $${(done.price ?? 0).toFixed(2)}` : ''}.</>
+                : <>Added &ldquo;{done.name}&rdquo;{done.supplier ? ` (${done.supplier})` : ''}.</>}
+            </p>
+            {done.replaced && <p className="text-xs text-gray-500 mt-1">Every costing that uses it has been re-priced.</p>}
             <p className="text-xs text-gray-500 mt-1">
               {done.synced ? 'It now appears in Supplier Prices.' : 'It will appear after the next price sync (~30 min).'}
             </p>
@@ -239,6 +275,21 @@ export default function AddIngredientModal({
             </div>
 
             {searchError && <p className="text-xs text-[color:var(--color-danger)]">{searchError}</p>}
+
+            {/* From a NEW SKU row: the scanned invoice line */}
+            {fromScan && (
+              <div className="rounded-lg px-3 py-2" style={{ background: 'var(--color-brand-peach)', border: '1px solid var(--color-brand-peach)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-gray-700 uppercase">{prefill?.supplier} · new SKU{prefill?.code ? ` ${prefill.code}` : ''}</span>
+                  {prefill?.date && <span className="text-[10px] text-gray-500">{prefill.date.slice(0, 10)}</span>}
+                </div>
+                <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                  <span className="text-xs text-gray-700 truncate">{prefill?.query}</span>
+                  <span className="text-sm font-bold shrink-0" style={{ color: 'var(--color-ink-label)', fontVariantNumeric: 'tabular-nums' }}>${(prefill?.price ?? 0).toFixed(2)}</span>
+                </div>
+                <p className="text-[10px] text-gray-600 mt-1 leading-snug">Read from the invoice by the supplier scan. Adjust the price below if the pack size differs.</p>
+              </div>
+            )}
 
             {/* Step 2 — matches */}
             {searched && !searchError && (
@@ -284,6 +335,38 @@ export default function AddIngredientModal({
             {/* Step 3 — confirm fields (shown once searched, even with no matches) */}
             {searched && !searchError && (
               <div className="space-y-3 pt-1">
+                <div className="flex gap-2">
+                  {([['add', 'Add as new'], ['replace', 'Replace existing']] as const).map(([m, label]) => (
+                    <button key={m} onClick={() => setMode(m)} className="flex-1"
+                      style={mode === m ? { ...glassButtonStyle, ...glassButtonActiveStyle } : glassButtonStyle}>{label}</button>
+                  ))}
+                </div>
+
+                {mode === 'replace' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-bold uppercase tracking-wider text-gray-500">Ingredient it replaces</label>
+                      <select value={replaceKey} onChange={e => setReplaceKey(e.target.value)} className={`${inputCls} mt-1`} style={inputStyle}>
+                        <option value="">Choose…</option>
+                        {replaceable.map(i => (
+                          <option key={i.key} value={i.key}>{i.name} — ${i.price.toFixed(2)} · {i.supplier}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                        Price for costings ($){target ? ` — per ${target.unit}` : ''}
+                      </label>
+                      <input value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" placeholder="0.00" className={`${inputCls} mt-1`} style={inputStyle} />
+                      <p className="text-[10px] text-gray-400 mt-1 leading-snug">
+                        {target ? `Now $${target.price.toFixed(2)} per ${target.unit}. ` : ''}
+                        If the new SKU&rsquo;s pack is a different size (e.g. a 2kg bag vs a price per kg), enter the price per the existing unit — future invoices are converted the same way.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {mode === 'add' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-gray-500">Name</label>
@@ -302,6 +385,7 @@ export default function AddIngredientModal({
                     <input value={supplier} onChange={e => setSupplier(e.target.value)} placeholder="E.G. 5WAYS" className={`${inputCls} mt-1`} style={inputStyle} />
                   </div>
                 </div>
+                )}
 
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
@@ -321,6 +405,7 @@ export default function AddIngredientModal({
                   </p>
                 </div>
 
+                {mode === 'add' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-gray-500">Costings sheet</label>
@@ -348,6 +433,7 @@ export default function AddIngredientModal({
                     </select>
                   </div>
                 </div>
+                )}
 
                 {error && <p className="text-xs text-[color:var(--color-danger)]">{error}</p>}
 
@@ -356,7 +442,9 @@ export default function AddIngredientModal({
                   disabled={!canSubmit}
                   className="w-full disabled:opacity-40"
                   style={{ ...glassButtonStyle, ...glassButtonPrimaryStyle, width: '100%' }}
-                >{submitting ? 'Adding…' : 'Add to Supplier Prices'}</button>
+                >{mode === 'replace'
+                    ? (submitting ? 'Replacing…' : target ? `Replace ${target.name}` : 'Replace')
+                    : (submitting ? 'Adding…' : 'Add to Supplier Prices')}</button>
               </div>
             )}
           </div>

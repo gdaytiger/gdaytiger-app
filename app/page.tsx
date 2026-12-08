@@ -1272,7 +1272,7 @@ type PackChange = {
   unitCostPct: number | null;
   date: string;
 };
-type UnmappedSku = { sig: string; supplier: string; description: string; price: number; date: string };
+type UnmappedSku = { sig: string; supplier: string; description: string; price: number; date: string; code?: string };
 type PriceDriftData = {
   type: string;
   updated: string | null;
@@ -2371,10 +2371,10 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
   const filteredCount = supplierGroups.reduce((n, g) => n + g.items.length, 0);
 
   const [addIngredientOpen, setAddIngredientOpen] = useState(false);
-  const [addPrefill, setAddPrefill] = useState<{ query?: string; supplier?: string; price?: number; sig?: string } | undefined>(undefined);
+  const [addPrefill, setAddPrefill] = useState<{ query?: string; supplier?: string; price?: number; sig?: string; code?: string; date?: string } | undefined>(undefined);
   // Open the Add-Ingredient modal pre-filled from a "NEW SKU" invoice line.
   const handleAddSku = (sku: UnmappedSku) => {
-    setAddPrefill({ query: sku.description, supplier: sku.supplier, price: sku.price, sig: sku.sig });
+    setAddPrefill({ query: sku.description, supplier: sku.supplier, price: sku.price, sig: sku.sig, code: sku.code, date: sku.date });
     setAddIngredientOpen(true);
   };
 
@@ -2445,6 +2445,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
         <AddIngredientModal
           open
           prefill={addPrefill}
+          ingredients={ingredientPrices?.ingredients ?? []}
           onClose={() => { setAddIngredientOpen(false); setAddPrefill(undefined); }}
           onSuccess={() => onIngredientsChanged?.()}
         />

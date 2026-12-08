@@ -127,6 +127,8 @@ function doPost(e) {
       result = searchInvoicesForItem_(payload.query);
     } else if (action === 'addCustomIngredient') {
       result = addCustomIngredient_(payload);
+    } else if (action === 'replaceIngredient') {
+      result = replaceIngredient_(payload);   // AddIngredient.js
     } else if (action === 'invoiceInbox') {
       result = invoiceInboxAction_(payload);   // InvoiceInbox.js
     } else if (action === 'calendarEvent') {
