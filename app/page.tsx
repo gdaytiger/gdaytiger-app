@@ -2520,7 +2520,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
                   </p>
                 )}
               </>}
-              search={{ value: otherQuery, onChange: setOtherQuery, placeholder: `Search ${group.label.toLowerCase()}` }} />
+              search={{ value: otherQuery, onChange: setOtherQuery, placeholder: `SEARCH ${group.label}` }} />
           </div>
         </Card>
       </div>
