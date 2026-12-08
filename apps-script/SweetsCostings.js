@@ -35,6 +35,9 @@ var SWEETS_FIRST   = 4;
 var SWEETS_DB_ID   = '8f16358a47e54062b5fe1ce7a7480754';
 var SWEETS_CATEGORY = 'Sweets';
 var SWEETS_MAX_JUMP = 0.40;      // skip (and log) invoice prices that move >40% in one go
+// Products discontinued in Square: their SWEETS-tab row is deleted on the next sync
+// (Notion page archived by hand). Drip Bags deleted from Square 9 Dec 2026.
+var SWEETS_REMOVED = ['DRIP BAGS'];
 // Notion categories this tab owns — the costings widget's OTHER section.
 var SWEETS_OTHER_CATEGORIES = ['Sweets', 'Cold Drinks', 'Merchandise', 'Beans'];
 
@@ -80,7 +83,6 @@ var SWEETS_SEED = [
   ['GOLDEN GATE (1KG)',   'Seven Seeds', 'GG-BL-1KG',        46.00, 'N', 1,  0, 72.00, '1 KG GG',          '', '2026-12-01', 'Beans'],
   ['F BOMB FILTER (250G)','Seven Seeds', 'F_BOMB-BL-250G',   18.00, 'N', 1,  0, 25.00, 'F BOMB Filter Blend', '', '2026-12-01', 'Beans'],
   ['DECAF (250G)',        'Seven Seeds', 'DECAF-MTMBO-250G', '',    'N', 1,  0, 24.00, 'Decaf',            '', '',           'Beans'],
-  ['DRIP BAGS',           'Seven Seeds', '',                 '',    'N', '', 0, 15.00, 'Seven Seeds Drip Bags', '', '',      'Beans'],
   // Merchandise — enter PACK PRICE (+ PORTIONS) on the tab to cost them.
   ['BLACK CLASSIC TEE',   '', '', '', 'N', '', 0, 45.00, "Black G'DAY TIGER Classic Tee", '', '', 'Merchandise'],
   ['WHITE CLASSIC TEE',   '', '', '', 'N', '', 0, 45.00, "White G'DAY TIGER Classic Tee", '', '', 'Merchandise'],
@@ -156,6 +158,18 @@ function ensureSweetsRows_(log) {
   var known = {};
   try { JSON.parse(props.getProperty('SWEETS_KNOWN') || '[]').forEach(function (n) { known[n] = 1; }); } catch (e) {}
   var last = sh.getLastRow();
+  // Delete discontinued products' rows (bottom-up so row numbers stay valid).
+  if (last >= SWEETS_FIRST) {
+    var names = sh.getRange(SWEETS_FIRST, SW.ITEM, last - SWEETS_FIRST + 1, 1).getValues();
+    for (var di = names.length - 1; di >= 0; di--) {
+      var dn = String(names[di][0] || '').trim().toUpperCase();
+      if (SWEETS_REMOVED.indexOf(dn) === -1) continue;
+      sh.deleteRow(SWEETS_FIRST + di);
+      known[dn] = 1;
+      if (log) log.push('[Sweets] removed row: ' + dn);
+    }
+    last = sh.getLastRow();
+  }
   if (last >= SWEETS_FIRST) {
     sh.getRange(SWEETS_FIRST, SW.ITEM, last - SWEETS_FIRST + 1, 1).getValues()
       .forEach(function (v) { var n = String(v[0] || '').trim().toUpperCase(); if (n) known[n] = 1; });
