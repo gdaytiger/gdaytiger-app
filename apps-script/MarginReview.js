@@ -178,7 +178,7 @@ var MR_EXTRA_MAP = (function () {
   // `unmatched` rather than blending into plain white coffee.
   [
     { mod: 'Mocha',  base: 'MOCHA' },
-    { mod: 'Matcha', base: 'MATCHA LATTE' },
+    { mod: 'Matcha', base: 'MATCHA' },   // costings are "TAKEAWAY MATCHA (LARGE)" etc. — there's no "MATCHA LATTE"
   ].forEach(function (v) {
     entries.push({ squareItem: 'TA White', modifiers: [v.mod],
       recipes: ['TAKEAWAY ' + v.base, 'TAKEAWAY ' + v.base + ' (SMALL)', 'DINE IN ' + v.base] });
@@ -204,6 +204,23 @@ var MR_EXTRA_MAP = (function () {
       recipes: ['TAKEAWAY ' + v.base, 'DINE IN ' + v.base] });
     entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: v.mods, variation: 'Large',
       recipes: ['TAKEAWAY ' + v.base + ' (LARGE)', 'DINE IN ' + v.base + ' (LARGE)'] });
+  });
+
+  // Matcha rung on the takeaway iced latte button ("Iced Latte (TAKEAWAY) LARGE +MATCHA") is
+  // just a takeaway matcha (Jonathan, Dec 2026). Large → the takeaway ICED MATCHA (LARGE)
+  // costing; there's no small iced matcha costing, so small → TAKEAWAY MATCHA. Milk modifiers
+  // stack (Matcha+Oat → OAT … MATCHA).
+  [
+    { milk: [],         pre: '' },
+    { milk: ['Soy'],    pre: 'SOY ' },
+    { milk: ['Oat'],    pre: 'OAT ' },
+    { milk: ['Almond'], pre: 'ALMOND ' },
+  ].forEach(function (v) {
+    var mods = ['Matcha'].concat(v.milk);
+    entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: mods,
+      recipes: ['TAKEAWAY ' + v.pre + 'MATCHA', 'DINE IN ' + v.pre + 'MATCHA'] });
+    entries.push({ squareItem: 'Iced Latte (TAKEAWAY)', modifiers: mods, variation: 'Large',
+      recipes: ['TAKEAWAY ' + v.pre + 'ICED MATCHA (LARGE)', 'DINE IN ' + v.pre + 'ICED MATCHA (LARGE)', 'TAKEAWAY ' + v.pre + 'MATCHA (LARGE)'] });
   });
 
   // Chai — never wired in COFFEE_SQUARE_MAP (see its TODO). Rings through
