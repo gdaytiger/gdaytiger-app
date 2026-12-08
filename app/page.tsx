@@ -2,7 +2,7 @@
 
 import { Children, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronUp, Radar, Clapperboard, Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, type LucideIcon } from 'lucide-react';
+import { ChevronUp, Radar, Clapperboard, Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, FileWarning, type LucideIcon } from 'lucide-react';
 import {
   DndContext, DragEndEvent, MouseSensor, TouchSensor, useSensor, useSensors,
   closestCenter, pointerWithin, useDroppable, type CollisionDetection,
@@ -1273,12 +1273,15 @@ type PackChange = {
   date: string;
 };
 type UnmappedSku = { sig: string; supplier: string; description: string; price: number; date: string; code?: string };
+// InvoiceHealth.gs: the scanner thinks a supplier changed its invoices (see ihCollectWarnings_).
+type LayoutWarning = { supplier: string; kind: 'unreadable' | 'fewer' | 'skippedFile' | 'skippedEmail'; detail: string; files: string[]; since: string };
 type PriceDriftData = {
   type: string;
   updated: string | null;
   warnings: DriftWarning[];
   packChanges?: PackChange[];
   unmappedSkus?: UnmappedSku[];
+  layoutWarnings?: LayoutWarning[];
 };
 
 type MarginReviewItem = {
@@ -1566,15 +1569,53 @@ function UnmappedSkuTile({ supplier, skus, onAddSku }: { supplier: string; skus:
   );
 }
 
+// ── Invoice changed? (Supplier Prices card) ─────────────────────────────────
+// A supplier changed its invoice layout, file name or email subject and the scanner
+// stopped reading it — prices for that supplier go stale until the parser is updated.
+const LAYOUT_KIND_LABEL: Record<LayoutWarning['kind'], string> = {
+  unreadable: 'Invoice unreadable', fewer: 'Invoice part-read', skippedFile: 'File skipped', skippedEmail: 'Email skipped',
+};
+function LayoutWarningTile({ w }: { w: LayoutWarning }) {
+  const [open, setOpen] = useState(false);
+  const since = new Date(w.since).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  return (
+    <div className="rounded-2xl overflow-hidden" style={{ ...glassDangerStyle }}>
+      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2 px-3 select-none text-left" style={{ minHeight: `${SKU_ROW_H}px` }}>
+        <FileWarning size={14} strokeWidth={2.5} aria-hidden className="shrink-0" style={{ color: 'var(--color-danger-deep)' }} />
+        <span className="text-[10px] font-bold uppercase tracking-wide shrink-0" style={{ color: 'var(--color-danger-deep)' }}>
+          {LAYOUT_KIND_LABEL[w.kind]}
+        </span>
+        <span className="text-xs font-bold flex-1 min-w-0 truncate" style={{ color: 'var(--color-danger-deep)', textTransform: 'uppercase', fontFamily: 'var(--font-display)' }}>
+          {w.supplier}
+        </span>
+        <span className="text-[10px] shrink-0" style={{ color: 'var(--color-danger-deep)' }}>since {since}</span>
+        <span className="text-[10px] shrink-0" style={{ color: 'var(--color-danger-deep)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>▾</span>
+      </button>
+      {open && (
+        <div className="px-3 pb-2.5 space-y-1">
+          <p className="text-xs leading-snug" style={{ color: 'var(--color-danger-deep)' }}>
+            {w.detail} Prices from {w.supplier} won&apos;t update until the scanner is fixed.
+          </p>
+          {w.files.map(file => (
+            <p key={file} className="text-[11px] truncate rounded-lg px-2 py-1" title={file}
+              style={{ background: 'var(--surface-inset)', color: 'var(--color-ink-label)' }}>{file}</p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Pack-size change banner (Supplier Prices card) ───────────────────────────
 // Rendered when the invoice scanner detects a supplier changed units-per-carton.
 // The headline case: carton price drops but pack shrinks more — unit cost rises
 // while the invoice looks cheaper. Cleared via clearPackChange() in Apps Script
 // or auto-expires after 30 days.
-function PackChangeBanner({ packChanges, unmappedSkus, onAddSku }: { packChanges: PackChange[]; unmappedSkus: UnmappedSku[]; onAddSku: (sku: UnmappedSku) => void }) {
-  if (packChanges.length === 0 && unmappedSkus.length === 0) return null;
+function PackChangeBanner({ packChanges, unmappedSkus, layoutWarnings, onAddSku }: { packChanges: PackChange[]; unmappedSkus: UnmappedSku[]; layoutWarnings: LayoutWarning[]; onAddSku: (sku: UnmappedSku) => void }) {
+  if (packChanges.length === 0 && unmappedSkus.length === 0 && layoutWarnings.length === 0) return null;
   return (
     <div className="mb-2 space-y-2 shrink-0">
+      {layoutWarnings.map(w => <LayoutWarningTile key={w.supplier + w.kind} w={w} />)}
       {packChanges.map(pc => {
         const up = (pc.unitCostPct ?? 0) > 0;
         return (
@@ -2458,7 +2499,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
           {supplierTop}
           {supplierInvoices && <div style={{ display: supplierTab === 'invoices' ? 'block' : 'none' }}>{supplierInvoices}</div>}
           <div style={{ display: supplierTab === 'invoices' ? 'none' : 'block' }}>
-          <PackChangeBanner packChanges={priceDrift?.packChanges ?? []} unmappedSkus={priceDrift?.unmappedSkus ?? []} onAddSku={handleAddSku} />
+          <PackChangeBanner packChanges={priceDrift?.packChanges ?? []} unmappedSkus={priceDrift?.unmappedSkus ?? []} layoutWarnings={priceDrift?.layoutWarnings ?? []} onAddSku={handleAddSku} />
           {firstLoad ? (
             <p className="text-xs text-gray-400 uppercase">Baseline saved — ingredient changes appear from tomorrow.</p>
           ) : ingredientChanges.length === 0 ? (

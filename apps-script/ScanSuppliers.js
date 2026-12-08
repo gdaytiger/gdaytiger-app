@@ -384,6 +384,7 @@ function scanAllSuppliers() {
   // Sweets (bought-in) — tracks its own seen-invoice list, independent of cutoff.
   try { const swLog = []; total += scanSweetsInvoices_(swLog); Logger.log('\n--- SWEETS ---\n' + swLog.join('\n')); }
   catch (e) { Logger.log('Sweets scan error: ' + e.message); }
+  try { ihCheckGmail_(); } catch (e) { Logger.log('Invoice health (Gmail) error: ' + e.message); }
   setLastScanTime();
 
   Logger.log(`\n=== Complete. ${total} total price(s) updated. ===`);
@@ -417,6 +418,7 @@ function scanFoodSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parse5WaysLines(text);
+      ihNoteRead_('5Ways', f.getName(), items.length);
       const seen  = {};
       items.forEach(item => {
         fiveWaysEffective.forEach(map => {
@@ -441,6 +443,7 @@ function scanFoodSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parseSciclunasLines(text);
+      ihNoteRead_('Sciclunas', f.getName(), items.length);
       items.forEach(item => {
         const map = sciclunasEffective.find(m => matchesAny(item.description, m.match));
         if (map) { if (validateAndUpdate(sheet, map.cell, map.convert(item.unitPrice, item.unit), map.note, log, FOOD_CELL_META)) updates++; }
@@ -463,6 +466,7 @@ function scanFoodSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parseUnclesLines(text);
+      ihNoteRead_("Uncle's", f.getName(), items.length);
       items.forEach(item => {
         const map = unclesEffective.find(m => matchesAny(item.description, m.match));
         if (map) { if (updateIfChanged(sheet, map.cell, map.convert(item.unitPrice), map.note, log)) updates++; }
@@ -481,6 +485,7 @@ function scanFoodSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parseWoolworthsLines(text);
+      ihNoteRead_('Woolworths', f.getName(), items.length);
       items.forEach(item => {
         const map = woolworthsEffective.find(m => matchesAny(item.description, m.match));
         if (!map) return;
@@ -499,6 +504,7 @@ function scanFoodSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parseDenchLines(text);
+      ihNoteRead_('Dench', f.getName(), items.length);
       items.forEach(item => {
         denchEffective.forEach(map => {
           if (seen[map.cell]) return;
@@ -615,6 +621,7 @@ function scanCoffeeSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text   = extractPdfText(f.getId()); if (!text) return;
       const prices = parseSevenSeedsText(text);
+      ihNoteRead_('Seven Seeds', f.getName(), Object.keys(prices).length);
       Object.keys(prices).forEach(cell => {
         if (validateAndUpdate(coffeeSheet, cell, prices[cell], 'Seven Seeds', log, COFFEE_CELL_META)) updates++;
       });
@@ -629,6 +636,7 @@ function scanCoffeeSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text   = extractPdfText(f.getId()); if (!text) return;
       const prices = parseMorkText(text);
+      ihNoteRead_('Mörk', f.getName(), Object.keys(prices).length);
       Object.keys(prices).forEach(cell => {
         if (validateAndUpdate(coffeeSheet, cell, prices[cell], 'Mork Dark Choc 1KG', log, COFFEE_CELL_META)) updates++;
       });
@@ -643,6 +651,7 @@ function scanCoffeeSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text   = extractPdfText(f.getId()); if (!text) return;
       const prices = parseMatsuText(text);
+      ihNoteRead_('Matsu', f.getName(), Object.keys(prices).length);
       Object.keys(prices).forEach(cell => {
         if (validateAndUpdate(coffeeSheet, cell, prices[cell], 'Matsu Matcha 500G', log, COFFEE_CELL_META)) updates++;
       });
@@ -657,6 +666,7 @@ function scanCoffeeSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text   = extractPdfText(f.getId()); if (!text) return;
       const prices = parseRediMilkText(text, log);
+      ihNoteRead_('Redi Milk', f.getName(), Object.keys(prices).length);
       Object.keys(prices).forEach(cell => {
         if (validateAndUpdate(coffeeSheet, cell, prices[cell], 'Redi Milk', log, COFFEE_CELL_META)) updates++;
       });
@@ -699,6 +709,7 @@ function scanCoffeeSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text   = extractPdfText(f.getId()); if (!text) return;
       const parsed = parsePlanetwareText(text);
+      ihNoteRead_('Planetware', f.getName(), Object.keys(parsed).length);
       Object.keys(parsed).forEach(cell => {
         const label = cell === 'H5' ? 'Planetware Cup 6oz /1000'
                     : cell === 'H6' ? 'Planetware Cup 12oz Slim /1000'
@@ -752,6 +763,7 @@ function scanPfdFromGmail_(cutoff, log) {
     const pdfBlob = getPdfBlob_(msg); if (!pdfBlob) { log.push('  SKIP: no PDF'); continue; }
     const text    = extractPdfTextFromBlob_(pdfBlob); if (!text) { log.push('  WARN: extraction failed'); continue; }
     const items   = parsePfdSalesOrderText_(text, log);
+    ihNoteRead_('PFD Foods', msg.getSubject(), items.length);
 
     items.forEach(item => {
       pfdEffective.forEach(map => {
@@ -802,6 +814,7 @@ function scanFaireFromGmail_(cutoff, log) {
     if (Object.keys(needed).length === 0) break;
     log.push(`\n${msg.getSubject()} (${msg.getDate().toLocaleDateString('en-AU')})`);
     const items = parseFaireOrderText_(msg.getPlainBody() || msg.getBody().replace(/<[^>]+>/g, ' '));
+    ihNoteRead_('Faire', msg.getSubject(), items.length);
     if (!items.length) { log.push('  WARN: no line items parsed — run printFaireOrderText()'); continue; }
 
     items.forEach(item => {
@@ -963,12 +976,12 @@ function scanAbicorFromGmail_(log, days) {
     log.push(`  Processing: ${msg.getSubject()} (${msg.getDate()})`);
     const pdfBlob = getPdfBlob_(msg); if (!pdfBlob) { log.push('  No PDF found'); return; }
     const text    = extractPdfTextFromBlob_(pdfBlob); if (!text) return;
-    updates += scanAbicorText_(text, log);
+    updates += scanAbicorText_(text, log, msg.getSubject() + ' ' + msg.getDate().toISOString().slice(0, 10));
   });
   return updates;
 }
 
-function scanAbicorText_(text, log) {
+function scanAbicorText_(text, log, label) {
 
   const sheet       = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
   const coffeeSheet = SpreadsheetApp.openById(SS_COFFEE).getSheetByName(SHEET_COFFEE);
@@ -990,6 +1003,7 @@ function scanAbicorText_(text, log) {
     lastEnd = m.index + m[0].length;
   }
   log.push(`  ${items.length} line(s) parsed`);
+  ihNoteRead_('Trio Supplies', label || 'Trio invoice', items.length);
 
   // Food sheet items (Napkins → P8, Trays → P9, + any widget-added custom items)
   items.forEach(item => {
@@ -1808,12 +1822,15 @@ function syncDriftToNotion() {
   const warnings    = checkPriceDrift();
   const packChanges = collectPackChanges_();
   const unmapped    = collectUnmappedSkus_();
+  let layoutWarnings = [];
+  try { layoutWarnings = ihCollectWarnings_(); } catch (e) { Logger.log('ihCollectWarnings_ failed: ' + e.message); }
   const payload = {
     type: 'price_drift_warnings',
     updated: new Date().toISOString(),
     warnings: warnings,
     packChanges: packChanges,
     unmappedSkus: unmapped,
+    layoutWarnings: layoutWarnings,
   };
   driftWriteToNotion_(payload);
   Logger.log('Drift sync → Notion: ' + warnings.length + ' drift, ' +
@@ -2049,7 +2066,7 @@ function getSortedPdfs(folderId, nameFilter, cutoff) {
   while (iter.hasNext()) {
     const f = iter.next();
     if (f.getLastUpdated() < cutoff) continue;
-    if (nameFilter && !f.getName().includes(nameFilter)) continue;
+    if (nameFilter && !f.getName().includes(nameFilter)) { ihNoteSkippedFile_(folderId, f.getName()); continue; }
     bucket.push(f);
   }
   bucket.sort((a, b) => a.getLastUpdated() - b.getLastUpdated());
@@ -2067,7 +2084,7 @@ function getSortedPdfsDeep(folderId, nameFilter, cutoff) {
     while (files.hasNext()) {
       const f = files.next();
       if (f.getLastUpdated() < cutoff) continue;
-      if (nameFilter && !f.getName().includes(nameFilter)) continue;
+      if (nameFilter && !f.getName().includes(nameFilter)) { ihNoteSkippedFile_(folderId, f.getName()); continue; }
       bucket.push(f);
     }
   }
