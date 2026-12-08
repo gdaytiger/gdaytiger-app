@@ -1865,10 +1865,10 @@ const DEFAULT_BANDS: MarginBands = FOOD_BANDS;
 // Costings → OTHER: bought-in items, costed on the SWEETS tab (SweetsCostings.gs), one band each.
 // Retail beans run thinner than café items; drinks sit with sweets; merch in between.
 const OTHER_GROUPS = [
-  { cat: 'Sweets',      label: 'Sweets',      bands: SWEETS_BANDS },
-  { cat: 'Cold Drinks', label: 'Cold drinks', bands: { red: 45, green: 55 } },
-  { cat: 'Merchandise', label: 'Merch',       bands: { red: 40, green: 50 } },
-  { cat: 'Beans',       label: 'Beans',       bands: { red: 25, green: 35 } },
+  { cat: 'Sweets',      label: 'SWEETS',      bands: SWEETS_BANDS },
+  { cat: 'Cold Drinks', label: 'COLD DRINKS', bands: { red: 45, green: 55 } },
+  { cat: 'Merchandise', label: 'MERCH',       bands: { red: 40, green: 50 } },
+  { cat: 'Beans',       label: 'BEANS',       bands: { red: 25, green: 35 } },
 ] as const;
 type OtherCat = typeof OTHER_GROUPS[number]['cat'];
 const isOtherCat = (c: string): c is OtherCat => OTHER_GROUPS.some(g => g.cat === c);
