@@ -2486,12 +2486,12 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
           <div style={{ display: costingCat === 'coffee' ? 'block' : 'none' }}>
             <ProductColumn items={coffeeShown} fill reviews={reviewMap} sales={salesMap} feePct={feePct} bands={COFFEE_BANDS}
               header={<>{categoryTabs}<MarginBadges items={coffeeItems} atRisk={coffeeAtRisk} atRiskPct={coffeeAtRiskPct} week={reviewWeek} paymentFees={paymentFees} bands={COFFEE_BANDS} /></>}
-              search={{ value: coffeeQuery, onChange: setCoffeeQuery, placeholder: 'Search coffee products' }} />
+              search={{ value: coffeeQuery, onChange: setCoffeeQuery, placeholder: 'SEARCH COFFEE PRODUCTS' }} />
           </div>
           <div style={{ display: costingCat === 'food' ? 'block' : 'none' }}>
             <ProductColumn items={foodShown} fill reviews={reviewMap} sales={salesMap} feePct={feePct} bands={FOOD_BANDS}
               header={<>{categoryTabs}<MarginBadges items={foodItems} atRisk={foodAtRisk} atRiskPct={foodAtRiskPct} week={reviewWeek} paymentFees={paymentFees} bands={FOOD_BANDS} /></>}
-              search={{ value: foodQuery, onChange: setFoodQuery, placeholder: 'Search food products' }} />
+              search={{ value: foodQuery, onChange: setFoodQuery, placeholder: 'SEARCH FOOD PRODUCTS' }} />
           </div>
           {/* Other — bought-in sweets, cold drinks, merch, beans. GP ex-GST, each group its own bands. */}
           <div style={{ display: costingCat === 'other' ? 'block' : 'none' }}>
