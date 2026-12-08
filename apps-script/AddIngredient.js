@@ -296,7 +296,7 @@ function addCustomIngredient_(payload) {
 
   // If this was added from a "NEW SKU" prompt, clear it from the unmapped cache
   // now so its badge drops on the next sync rather than waiting out the TTL.
-  try { removeUnmappedSku_(payload.sig, supplier, name); } catch (e) { /* non-fatal */ }
+  igClearNewSku_(payload.sig, supplier, name);
 
   // Wire this ingredient into the invoice scanner going forward, if the widget
   // supplied a match keyword/item code. Optional — no keyword, no row written,
@@ -318,6 +318,17 @@ function addCustomIngredient_(payload) {
   try { syncIngredientPrices(); synced = true; } catch (e) { synced = false; }
 
   return { ok: true, key: key, name: name, price: price, unit: unit || 'unit', supplier: supplier, type: type, category: category, synced: synced, scannerWired: scannerWired };
+}
+
+// Drop the NEW SKU from the stored list and refresh the dashboard tiles straight away
+// (they're otherwise only rewritten by the Monday 7am syncDriftToNotion). Best-effort:
+// a failed refresh just leaves the tile until Monday.
+function igClearNewSku_(sig, supplier, description) {
+  var removed = false;
+  try { removed = removeUnmappedSku_(sig, supplier, description); } catch (e) { /* non-fatal */ }
+  if (removed) {
+    try { syncDriftToNotion(); } catch (e) { Logger.log('syncDriftToNotion after NEW SKU clear failed: ' + e.message); }
+  }
 }
 
 // ── REPLACE AN EXISTING INGREDIENT WITH A NEW SKU ───────────────────────────
@@ -372,7 +383,7 @@ function replaceIngredient_(payload) {
     } catch (e) { Logger.log('appendScannerMapRow_ failed: ' + e.message); }
   }
 
-  try { removeUnmappedSku_(payload.sig, supplier, payload.description || ''); } catch (e) { /* non-fatal */ }
+  igClearNewSku_(payload.sig, supplier, payload.description || '');
   var synced = false;
   try { syncIngredientPrices(); synced = true; } catch (e) { synced = false; }
 
