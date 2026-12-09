@@ -1534,14 +1534,18 @@ function flagRediMilkBleed_(text, results, keywords, log) {
   const lineOwners = [];
   text.split(/[\r\n]+/).forEach(line => {
     const m = line.match(/\d+\.\d{2}(?!\d)/);   // exclude 4-dp SC%
-    if (m) lineOwners.push({ price: parseFloat(m[0]), desc: line.trim() });
+    // A numbers-only line (OCR split "1 1 20.36 20.36" off its product name) can't
+    // belong to a different product — skip it.
+    if (m && /[A-Za-z]{3,}/.test(line)) lineOwners.push({ price: parseFloat(m[0]), desc: line.trim() });
   });
   Object.keys(results).forEach(cell => {
     const price = results[cell];
     const kwVal = keywords[cell];
-    const kw    = (Array.isArray(kwVal) ? kwVal[0] : (kwVal || '')).toUpperCase();
+    const kws   = (Array.isArray(kwVal) ? kwVal : [kwVal || '']).map(k => String(k).toUpperCase());
+    const kw    = kws[0];
+    // Foreign = same price on a line naming none of this cell's products (e.g. DVDL/DEVONDALE are one cream).
     const foreign = lineOwners.find(o =>
-      Math.abs(o.price - price) < 0.005 && o.desc.toUpperCase().indexOf(kw) === -1);
+      Math.abs(o.price - price) < 0.005 && !kws.some(k => k && o.desc.toUpperCase().indexOf(k) !== -1));
     if (foreign) {
       log.push(`  ⚠ BLEED CHECK ${cell} [${kw}]: $${price} also appears on a ` +
                `different line ("${foreign.desc.substring(0, 45)}") — possible ` +
@@ -1674,8 +1678,12 @@ const UNMAPPED_SKU_TTL_DAYS      = 14;
 // "contains") against the line's description and item code. Checked when a SKU
 // is recorded AND when the list is read, so adding here clears existing tiles.
 const NEW_SKU_IGNORE = {
-  '5Ways':         ['PBP40', 'PAPER BAKING PAK', 'SS500', 'SAUERKRAUT', 'AV11', 'JMQP1', 'BV11', 'BVE500', 'BIS1'],
-  'Trio Supplies': ['CHUXBLUE', 'CHUX ROLL', 'FUEL LEVY', 'PTY LTD', 'ABN:'],
+  '5Ways':         ['PBP40', 'PAPER BAKING PAK', 'SS500', 'SAUERKRAUT', 'AV11', 'JMQP1', 'BV11', 'BVE500', 'BIS1',
+                    // 9 Dec 2026 — not costed
+                    'GCVPFL', 'SRWV', 'GVPBXLC', 'TNCC', 'BHS750', 'SBSM1', 'KMCI5', 'IVDB5', 'DCBT', 'ADCBA', 'ADCBO',
+                    'MAYO JAPANESE KEWPIE', 'SUGAR CASTER', 'SEEDS PUMPKIN', 'NUTS WALNUT', 'OIL CANOLA SPRAY',
+                    'CLING WRAP', 'GLOVE VINYL', 'DETERGENT'],
+  'Trio Supplies': ['CHUX', 'FUEL LEVY', 'PTY LTD', 'ABN:'],
   'Sciclunas':     ['PASSIONFRUIT PULP', 'SENDING ', 'NOTE '],
   'Redi Milk':     ['DEVONDALE THICKENED CREAM'],   // mapped to D10 since 9 Dec 2026
 };
