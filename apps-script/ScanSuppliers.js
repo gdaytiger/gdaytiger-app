@@ -2153,17 +2153,37 @@ function resetScanHistory() {
 // ─── DRIVE HELPERS ────────────────────────────────────────────────────────────
 
 // Get PDFs from a folder ID, sorted oldest→newest (so latest invoice wins on duplicate)
+// Saved invoices are named "YYYY-MM-DD — Supplier — …" with the INVOICE date.
+// Old invoices back-filled into Drive (Dec 2026: 600+ Noisette PDFs from 2025)
+// land after the cutoff but must not be OCR'd — or overwrite current prices.
+// So: skip a file whose name date is more than PDF_NAME_GRACE_DAYS before the
+// cutoff (the grace allows invoices filed a few weeks late), and process files
+// in invoice-date order so the latest invoice always wins.
+const PDF_NAME_GRACE_DAYS = 21;
+function pdfNameDate_(name) { const m = String(name || '').match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : ''; }
+function pdfTooOld_(f, cutoff) {
+  const d = pdfNameDate_(f.getName());
+  if (!d) return false;
+  const floor = Utilities.formatDate(new Date(cutoff.getTime() - PDF_NAME_GRACE_DAYS * 86400000), 'Australia/Melbourne', 'yyyy-MM-dd');
+  return d < floor;
+}
+function pdfOrder_(a, b) {
+  const da = pdfNameDate_(a.getName()), db = pdfNameDate_(b.getName());
+  if (da && db && da !== db) return da < db ? -1 : 1;
+  return a.getLastUpdated() - b.getLastUpdated();
+}
+
 function getSortedPdfs(folderId, nameFilter, cutoff) {
   const folder  = DriveApp.getFolderById(folderId);
   const iter    = folder.getFilesByType('application/pdf');
   const bucket  = [];
   while (iter.hasNext()) {
     const f = iter.next();
-    if (f.getLastUpdated() < cutoff) continue;
+    if (f.getLastUpdated() < cutoff || pdfTooOld_(f, cutoff)) continue;
     if (nameFilter && !f.getName().includes(nameFilter)) { ihNoteSkippedFile_(folderId, f.getName()); continue; }
     bucket.push(f);
   }
-  bucket.sort((a, b) => a.getLastUpdated() - b.getLastUpdated());
+  bucket.sort(pdfOrder_);
   return bucket;
 }
 
@@ -2177,7 +2197,7 @@ function getSortedPdfsDeep(folderId, nameFilter, cutoff) {
     const files = folder.getFilesByType('application/pdf');
     while (files.hasNext()) {
       const f = files.next();
-      if (f.getLastUpdated() < cutoff) continue;
+      if (f.getLastUpdated() < cutoff || pdfTooOld_(f, cutoff)) continue;
       if (nameFilter && !f.getName().includes(nameFilter)) { ihNoteSkippedFile_(folderId, f.getName()); continue; }
       bucket.push(f);
     }
@@ -2187,7 +2207,7 @@ function getSortedPdfsDeep(folderId, nameFilter, cutoff) {
   const subs = root.getFolders();
   while (subs.hasNext()) collectFrom(subs.next());
 
-  bucket.sort((a, b) => a.getLastUpdated() - b.getLastUpdated());
+  bucket.sort(pdfOrder_);
   return bucket;
 }
 
@@ -2195,13 +2215,13 @@ function getSortedPdfsDeep(folderId, nameFilter, cutoff) {
 function getRecentPDFs_(folder, cutoff) {
   const results = [];
   const files   = folder.getFilesByType(MimeType.PDF);
-  while (files.hasNext()) { const f = files.next(); if (f.getLastUpdated() >= cutoff) results.push(f); }
+  while (files.hasNext()) { const f = files.next(); if (f.getLastUpdated() >= cutoff && !pdfTooOld_(f, cutoff)) results.push(f); }
   const subs = folder.getFolders();
   while (subs.hasNext()) {
     const sub = subs.next(); const sf = sub.getFilesByType(MimeType.PDF);
-    while (sf.hasNext()) { const f = sf.next(); if (f.getLastUpdated() >= cutoff) results.push(f); }
+    while (sf.hasNext()) { const f = sf.next(); if (f.getLastUpdated() >= cutoff && !pdfTooOld_(f, cutoff)) results.push(f); }
   }
-  return results;
+  return results.sort(pdfOrder_);
 }
 
 function getDriveFolder_(name) {
