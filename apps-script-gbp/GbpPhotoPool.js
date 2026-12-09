@@ -13,6 +13,8 @@
 //  7+ days, it adds a normal one-off task "[YYYY-MM-DD] Add photos to Google" to
 //  today's To Do (ADMIN) — not pinned; if missed it shows as missed like any task.
 //  The task links to TIGER OS ?open=google and is removed once a photo goes up.
+//  Dec 2026: while it's still open, each morning it moves to that day's page with
+//  today's date, so it sits in today's To Do until a photo goes up.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 var GBP_POOL_FOLDER_ID = '1CW2Vx-JY-PT9QE967icU23iGIjMCFidY';
@@ -193,10 +195,16 @@ function gbpPhotoNudge() {
     return;
   }
   if (days < GBP_NUDGE_DAYS) return;
-  if (s.nudgeBlockId && gbpNotionBlockAlive_(s.nudgeBlockId)) return;   // one at a time
 
   var page = GBP_DAY_PAGES[Number(Utilities.formatDate(new Date(), 'Australia/Melbourne', 'u')) % 7];
   var today = Utilities.formatDate(new Date(), 'Australia/Melbourne', 'yyyy-MM-dd');
+  // One at a time: an open task already added today stays put; one from an earlier
+  // day moves to today's page (deleted there, re-added here with today's date).
+  if (s.nudgeBlockId && gbpNotionBlockAlive_(s.nudgeBlockId)) {
+    var addedOn = s.nudgeAt ? Utilities.formatDate(new Date(s.nudgeAt), 'Australia/Melbourne', 'yyyy-MM-dd') : '';
+    if (addedOn === today) return;
+    gbpClearNudge_(s);
+  }
   var id = gbpAddTaskUnderHeading_(page, 'ADMIN', '[' + today + '] ' + GBP_NUDGE_TEXT);
   if (id) { s.nudgeBlockId = id; s.nudgeAt = new Date().toISOString(); gbpSavePoolState_(s); }
 }
