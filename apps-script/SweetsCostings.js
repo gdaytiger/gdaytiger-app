@@ -74,7 +74,7 @@ var SWEETS_SEED = [
   ['ARANCIATA ROSSA',     '5Ways',       'SPAR330',          43.60, 'N', 24, 0, 5.00,  'Aranciata Rossa',  '', '2026-12-08', 'Cold Drinks'],
   ['MINERAL WATER',       '5Ways',       'SPMW',             53.70, 'N', 24, 0, 6.00,  'Mineral Water',    '', '2026-12-08', 'Cold Drinks'],
   ['WATER',               '5Ways',       'APNMW',            38.16, 'N', 24, 0, 4.00,  'Water',            '', '2026-12-08', 'Cold Drinks'],
-  ['ORANGE JUICE',        'Redi Milk',   '',                 35.60, 'N', 12, 0, 7.00,  'Orange Juice',     '', '2026-12-08', 'Cold Drinks'],
+  ['ORANGE JUICE',        'Redi Milk',   'SIMPLE JUICERY.*ORANGE', 35.60, 'N', 12, 0, 7.00,  'Orange Juice',     '', '2026-12-08', 'Cold Drinks'],
   ['COKE',                '',            '',                 '',    'N', '', 0, 4.00,  'Coke',             '', '',           'Cold Drinks'],
   ['COKE ZERO SUGAR',     '',            '',                 '',    'N', '', 0, 4.00,  'Coke Zero Sugar',  '', '',           'Cold Drinks'],
   ['YUMBO',               '',            '',                 '',    'N', '', 0, 5.00,  'Yumbo',            '', '',           'Cold Drinks'],
@@ -180,12 +180,19 @@ function ensureSweetsRows_(log) {
   }
   // Existing rows with PORTIONS still blank pick it up from the seed once it's known
   // (e.g. Orange Juice: 12 bottles a case, 9 Dec 2026). A value typed on the tab always wins.
-  var seedPortions = {};
-  SWEETS_SEED.forEach(function (s) { if (s[5] !== '') seedPortions[String(s[0]).toUpperCase()] = s[5]; });
+  var seedPortions = {}, seedMatch = {};
+  SWEETS_SEED.forEach(function (s) {
+    if (s[5] !== '') seedPortions[String(s[0]).toUpperCase()] = s[5];
+    if (s[2]) seedMatch[String(s[0]).toUpperCase()] = s[2];
+  });
   if (last >= SWEETS_FIRST) {
     var pv = sh.getRange(SWEETS_FIRST, 1, last - SWEETS_FIRST + 1, SW.PORTIONS).getValues();
     pv.forEach(function (v, i) {
       var n = String(v[SW.ITEM - 1] || '').trim().toUpperCase();
+      if (n && !String(v[SW.MATCH - 1] || '').trim() && seedMatch[n]) {
+        sh.getRange(SWEETS_FIRST + i, SW.MATCH).setValue(seedMatch[n]);
+        if (log) log.push('[Sweets] ' + n + ' match → ' + seedMatch[n]);
+      }
       if (n && v[SW.PORTIONS - 1] === '' && seedPortions[n] !== undefined) {
         sh.getRange(SWEETS_FIRST + i, SW.PORTIONS).setValue(seedPortions[n]);
         if (log) log.push('[Sweets] ' + n + ' portions → ' + seedPortions[n]);
@@ -386,6 +393,42 @@ function sweets5WaysPrice_(text, code) {
   if (!C) return null;
   var line = parse5WaysLines(text).filter(function (it) { return String(it.itemCode || '').toUpperCase().trim() === C; })[0];
   return line && line.unitPrice > 0 ? Math.round(line.unitPrice * 100) / 100 : null;
+}
+
+// Does a SWEETS-tab row price this invoice line? Match = exact item code, or the
+// MATCH regex tested against the description (e.g. Redi Milk "SIMPLE JUICERY - ORANGE").
+function sweetsRowForLine_(supplier, code, description) {
+  if (!sweetsRowForLine_._rows) {
+    try { sweetsRowForLine_._rows = readSweetsRows_().rows.filter(function (r) { return r.match; }); }
+    catch (e) { sweetsRowForLine_._rows = []; }
+  }
+  var S = String(supplier || '').toUpperCase(), C = String(code || '').trim().toUpperCase(), D = String(description || '');
+  return sweetsRowForLine_._rows.filter(function (r) {
+    if (r.supplier.toUpperCase() !== S) return false;
+    if (C && r.match.toUpperCase() === C) return true;
+    try { return D && new RegExp(r.match, 'i').test(D); } catch (e) { return false; }
+  })[0] || null;
+}
+function sweetsTracksLine_(supplier, code, description) { return !!sweetsRowForLine_(supplier, code, description); }
+
+// Called by a supplier scanner (Redi Milk) for a line the SWEETS tab prices: writes
+// the pack price (same >40% jump guard as the sweets scanner). True = handled.
+function sweetsPriceFromScan_(supplier, description, price, log) {
+  var r = sweetsRowForLine_(supplier, '', description);
+  if (!r) return false;
+  var old = r.pack;
+  if (old && Math.abs(price - old) / old > SWEETS_MAX_JUMP) {
+    if (log) log.push('  [Sweets] ⚠ ' + r.name + ' $' + old + ' → $' + price + ' (>40% jump) — NOT applied');
+    return true;
+  }
+  var sh = SpreadsheetApp.openById(SWEETS_SS_ID).getSheetByName(SWEETS_TAB);
+  if (old === null || Math.abs(price - old) >= 0.005) {
+    sh.getRange(r.row, SW.PACK).setValue(price);
+    if (log) log.push('  [Sweets] ' + r.name + ' $' + (old === null ? '—' : old) + ' → $' + price + ' (' + supplier + ')');
+    r.pack = price;
+  }
+  sh.getRange(r.row, SW.LAST_INV).setValue(Utilities.formatDate(new Date(), 'Australia/Melbourne', 'yyyy-MM-dd'));
+  return true;
 }
 
 // Item codes the tab prices for a supplier — the 5Ways scanner uses this so they

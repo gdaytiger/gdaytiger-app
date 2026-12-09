@@ -1493,6 +1493,7 @@ function flagRediMilkNewSkus_(text, keywords, log) {
     const pm = after.match(/\d+\.\d{2}(?!\d)/);
     const price = pm ? parseFloat(pm[0]) : null;
     if (!price || !(price > 0.5 && price < 500)) continue;
+    try { if (sweetsPriceFromScan_('Redi Milk', name, price, log)) continue; } catch (e) {}
     if (log) log.push('  NEW SKU (Redi Milk): ' + name + ' $' + price);
     recordUnmappedSku_('Redi Milk', name, price);
   }
@@ -1639,11 +1640,31 @@ function clearPackChange(cell) {
 // that isn't wired to any ingredient cell".
 
 const UNMAPPED_SKU_TTL_DAYS      = 14;
+
+// Invoice lines that are never worth a NEW SKU tile — products we don't cost,
+// plus notes/address/levy lines the parsers pick up. Matched (case-insensitive
+// "contains") against the line's description and item code. Checked when a SKU
+// is recorded AND when the list is read, so adding here clears existing tiles.
+const NEW_SKU_IGNORE = {
+  '5Ways':         ['PBP40', 'PAPER BAKING PAK', 'SS500', 'SAUERKRAUT', 'AV11', 'JMQP1', 'BV11', 'BVE500', 'BIS1'],
+  'Trio Supplies': ['CHUXBLUE', 'CHUX ROLL', 'FUEL LEVY', 'PTY LTD', 'ABN:'],
+  'Sciclunas':     ['PASSIONFRUIT PULP', 'SENDING ', 'NOTE '],
+  'Redi Milk':     ['DEVONDALE THICKENED CREAM'],   // mapped to D10 since 9 Dec 2026
+};
+
+function newSkuIgnored_(supplier, description, code) {
+  const words = NEW_SKU_IGNORE[supplier];
+  if (words && (matchesAny(description, words) || (code && matchesAny(String(code), words)))) return true;
+  // Bought-in products priced on the SWEETS tab (costings → Other) aren't new.
+  try { if (sweetsTracksLine_(supplier, code, description)) return true; } catch (e) {}
+  return false;
+}
 const UNMAPPED_SKU_CAP           = 60;  // global ceiling across all suppliers
 const UNMAPPED_SKU_PER_SUPPLIER  = 10;  // fairness cap: one supplier can't evict others
 
 function recordUnmappedSku_(supplier, description, price, code) {
   if (!description || description.length < 4) return;
+  if (newSkuIgnored_(supplier, description, code)) return;
   try {
     const props = PropertiesService.getScriptProperties();
     let list = [];
@@ -1702,7 +1723,9 @@ function collectUnmappedSkus_() {
   try {
     const list   = JSON.parse(PropertiesService.getScriptProperties().getProperty('unmappedSkus') || '[]');
     const cutoff = Date.now() - UNMAPPED_SKU_TTL_DAYS * 86400000;
-    return list.filter(function(s) { return new Date(s.date).getTime() >= cutoff; });
+    return list.filter(function(s) {
+      return new Date(s.date).getTime() >= cutoff && !newSkuIgnored_(s.supplier, s.description, s.code);
+    });
   } catch (e) { return []; }
 }
 
