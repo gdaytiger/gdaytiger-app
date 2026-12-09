@@ -373,11 +373,38 @@ const SIMPLE_DRIVE_SUPPLIERS = [
 
 // ─── MASTER ENTRY POINT ───────────────────────────────────────────────────────
 
+// Time budget: Apps Script kills a run at 30 min (6 on some accounts) and the scan
+// only prints its log at the end. So: section headers + slow PDFs are logged live,
+// and once SCAN_BUDGET_MS is spent the remaining PDFs are skipped. A run that hit
+// the budget does NOT advance the cutoff, so skipped invoices are read next run.
+var SCAN_T0 = 0, SCAN_OVER = false;
+var SCAN_BUDGET_MS = 22 * 60 * 1000;
+function scanElapsed_() { return SCAN_T0 ? Math.round((Date.now() - SCAN_T0) / 1000) : 0; }
+function scanOverBudget_() {
+  if (!SCAN_T0 || Date.now() - SCAN_T0 < SCAN_BUDGET_MS) return false;
+  if (!SCAN_OVER) Logger.log('⏱ ' + scanElapsed_() + 's — time budget spent, skipping the remaining PDFs (they will be read next run)');
+  SCAN_OVER = true;
+  return true;
+}
+// Echo supplier section headers ("--- X ---") to the execution log as they happen.
+function scanLiveLog_(log) {
+  log.push = function () {
+    for (var i = 0; i < arguments.length; i++) {
+      var line = String(arguments[i]);
+      if (/^\s*---/.test(line)) Logger.log('[' + scanElapsed_() + 's] ' + line.trim());
+    }
+    return Array.prototype.push.apply(this, arguments);
+  };
+  return log;
+}
+
 function scanAllSuppliers() {
   Logger.log("=== G'Day Tiger — Supplier Price Scan ===");
   Logger.log(new Date().toLocaleString('en-AU'));
+  SCAN_T0 = Date.now(); SCAN_OVER = false;
 
   const cutoff = getLastScanTime();  // capture before food scan advances it
+  Logger.log("Reading invoices added since " + cutoff.toLocaleString("en-AU"));
   let total = 0;
   total += scanFoodSuppliers(cutoff);
   total += scanCoffeeSuppliers(cutoff);
@@ -385,9 +412,10 @@ function scanAllSuppliers() {
   try { const swLog = []; total += scanSweetsInvoices_(swLog); Logger.log('\n--- SWEETS ---\n' + swLog.join('\n')); }
   catch (e) { Logger.log('Sweets scan error: ' + e.message); }
   try { ihCheckGmail_(); } catch (e) { Logger.log('Invoice health (Gmail) error: ' + e.message); }
-  setLastScanTime();
+  if (SCAN_OVER) Logger.log('⚠ Ran out of time — cutoff NOT advanced, so the skipped invoices are read on the next run.');
+  else setLastScanTime();
 
-  Logger.log(`\n=== Complete. ${total} total price(s) updated. ===`);
+  Logger.log(`\n=== Complete in ${scanElapsed_()}s. ${total} total price(s) updated. ===`);
   return total;
 }
 
@@ -398,8 +426,8 @@ function scanFoodSuppliers(cutoffOverride) {
   const sheet  = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
   if (!sheet) throw new Error(`Sheet "${SHEET_FOOD}" not found in Food Costings`);
 
-  const log = [`\n=== FOOD Scan: ${new Date().toLocaleString('en-AU')} ===`,
-               `Cutoff: ${cutoff.toLocaleString('en-AU')}`, ''];
+  const log = scanLiveLog_([`\n=== FOOD Scan: ${new Date().toLocaleString('en-AU')} ===`,
+               `Cutoff: ${cutoff.toLocaleString('en-AU')}`, '']);
   let updates = 0;
 
   // Dynamic match rules from the Supplier Prices widget — merged on top of the
@@ -610,8 +638,8 @@ function scanCoffeeSuppliers(cutoffOverride) {
   const foodSheet   = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
   if (!coffeeSheet) throw new Error(`Sheet "${SHEET_COFFEE}" not found in Coffee Costings`);
 
-  const log = [`\n=== COFFEE Scan: ${new Date().toLocaleString('en-AU')} ===`,
-               `Cutoff: ${cutoff.toLocaleString('en-AU')}`, ''];
+  const log = scanLiveLog_([`\n=== COFFEE Scan: ${new Date().toLocaleString('en-AU')} ===`,
+               `Cutoff: ${cutoff.toLocaleString('en-AU')}`, '']);
   let updates = 0;
 
   // ── Seven Seeds (B5 GG 3KG ÷3, B7 Chai /6L, B8 F.Bomb, B9 Decaf)
@@ -2023,6 +2051,8 @@ function updateSheetPrice_(searchText, newPrice, label, log) {
 // Extract text from a Drive PDF (converts to temporary Google Doc, reads, deletes)
 function extractPdfText(fileId) {
   let tmp;
+  if (scanOverBudget_()) return '';
+  const t0 = Date.now();
   try {
     Utilities.sleep(1500); // throttle OCR — avoids Drive rate-limit errors
     tmp = Drive.Files.copy(
@@ -2035,12 +2065,15 @@ function extractPdfText(fileId) {
     return '';
   } finally {
     if (tmp && tmp.id) try { Drive.Files.remove(tmp.id); } catch(e2) {}
+    if (Date.now() - t0 > 30000) Logger.log('[' + scanElapsed_() + 's] slow PDF (' + Math.round((Date.now() - t0) / 1000) + 's): ' + fileId);
   }
 }
 
 // Extract text from a Gmail PDF blob
 function extractPdfTextFromBlob_(blob) {
   let tempId = null, docId = null;
+  if (scanOverBudget_()) return '';
+  const t0 = Date.now();
   try {
     blob.setName('_tmp_scan_' + Date.now() + '.pdf');
     const tempFile = DriveApp.createFile(blob);
@@ -2057,6 +2090,7 @@ function extractPdfTextFromBlob_(blob) {
   } finally {
     if (tempId) try { Drive.Files.remove(tempId); } catch(e2) {}
     if (docId)  try { Drive.Files.remove(docId);  } catch(e2) {}
+    if (Date.now() - t0 > 30000) Logger.log('[' + scanElapsed_() + 's] slow Gmail PDF (' + Math.round((Date.now() - t0) / 1000) + 's)');
   }
 }
 
