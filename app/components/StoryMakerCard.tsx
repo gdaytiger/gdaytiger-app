@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Dices, Download, FolderOpen, Plus, RefreshCw, RotateCcw, Tags, Trash2 } from 'lucide-react';
+import { Dices, Download, FolderOpen, Plus, RefreshCw, RotateCcw, Tags, Trash2, Upload } from 'lucide-react';
 import { PHOTO_TAGS } from '@/app/lib/photoTags';
 import { glassTileStyle, glassButtonStyle, glassButtonActiveStyle, glassButtonPrimaryStyle } from '@/app/lib/theme';
 
@@ -357,6 +357,8 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());   // retry timer → latest flushTags
   const tagged = useRef<string[]>([]);
   const pickedRef = useRef<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploadUrl = useRef<string | null>(null);   // object URL of the uploaded photo, revoked when replaced
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
@@ -544,6 +546,29 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
       if (pickedRef.current === p.id) setMsg(`Full-size photo didn’t load (${e instanceof Error ? e.message : 'error'}) — preview size only.`);
     } finally {
       if (pickedRef.current === p.id) setBusy(null);
+    }
+  }
+
+  // UPLOAD: a photo from this phone / computer, used just for this story (not added to the album).
+  async function openLocalFile(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setMsg('That’s not an image — pick a JPG or PNG.'); return; }
+    const key = `upload:${Date.now()}`;
+    pickedRef.current = key;
+    setMsg(null);
+    setBusy(null);
+    setPan({ x: 0, y: 0 });
+    setZoom(1);
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImage(url);
+      if (pickedRef.current !== key) { URL.revokeObjectURL(url); return; }
+      if (uploadUrl.current) URL.revokeObjectURL(uploadUrl.current);
+      uploadUrl.current = url;
+      setPhoto({ img, id: null, name: file.name, hiRes: true });
+    } catch {
+      URL.revokeObjectURL(url);
+      setMsg('Couldn’t open that photo — try a JPG or PNG (iPhone HEIC photos can fail on desktop).');
     }
   }
 
@@ -756,9 +781,11 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+            onDrop={e => { e.preventDefault(); openLocalFile(e.dataTransfer.files?.[0]); }}
             className="rounded-2xl w-[220px] sm:w-[260px]"
             style={{ aspectRatio: '9 / 16', height: 'auto', touchAction: 'none', cursor: bg ? 'grab' : 'default', boxShadow: 'var(--shadow-float)' }}
-            aria-label="Story preview — drag to reposition the photo"
+            aria-label="Story preview — drag to reposition the photo, or drop a photo here"
           />
           {photo && busy === 'photo' && (
             <div className="text-[11px] text-center" style={{ color: 'var(--color-ink-muted)' }}>Loading full size…</div>
@@ -851,6 +878,9 @@ export default function StoryMakerCard({ active }: { active: boolean }) {
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div style={label}>Photos from G’Day Tigers album</div>
           <div className="flex gap-2">
+            <button style={ghost} onClick={() => fileRef.current?.click()} title="Use a photo from this phone or computer (not added to the album)"><Upload size={13} strokeWidth={2.25} aria-hidden />Upload</button>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden"
+              onChange={e => { openLocalFile(e.target.files?.[0]); e.target.value = ''; }} />
             <button style={ghost} onClick={randomPhoto} disabled={libBusy || !lib || lib.ok === false} title="Next tag in the cycle, random photo from it"><Dices size={13} strokeWidth={2.25} aria-hidden />Random</button>
             <button style={ghost} onClick={shuffle} disabled={libBusy} title="Show 5 different photos"><RefreshCw size={13} strokeWidth={2.25} aria-hidden />{libBusy ? 'Loading…' : 'Shuffle'}</button>
           </div>
