@@ -173,6 +173,14 @@ var MR_EXTRA_MAP = (function () {
   entries.push({ squareItem: 'Long Macchiato', modifiers: [], variation: 'Large',
     recipes: ['DINE IN FC MILK COFFEE (LARGE)', 'TAKEAWAY FC MILK COFFEE (LARGE)'] });
 
+  // Iced Filter — one Square button ($6, 'Regular'), no dine-in/takeaway split,
+  // so it's costed as TAKEAWAY (360g serve + 16oz cup + sipper lid + straw) —
+  // the lower-margin channel, so the review never over-states it (Jonathan,
+  // Dec 2026). Batch: 125g F Bomb → 1560g. DINE IN ICED FILTER (320g) exists
+  // as a costing but nothing in Square rings it separately.
+  entries.push({ squareItem: 'Iced Filter', modifiers: [],
+    recipes: ['TAKEAWAY ICED FILTER'] });
+
   // Mocha + matcha — ring as modifiers on the white-coffee items (76/wk and
   // 86/wk observed). If no matching costing exists yet they surface in
   // `unmatched` rather than blending into plain white coffee.
