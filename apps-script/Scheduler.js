@@ -17,6 +17,28 @@
 //  trigger back (harmless — it just runs twice — but it uses up a trigger again).
 // ═══════════════════════════════════════════════════════════════════════════════
 
+//  EVERY TIMED JOB, in one place. The frequent ones below keep their OWN trigger on purpose:
+//  this scheduler only starts jobs in the first minute of each 15-min check, and the supplier
+//  scan can run ~20 min, so putting them here would hold everything else up. (Calendar-change
+//  triggers can't be time-scheduled at all.) Their install functions are listed so a trigger
+//  can be put back if it's ever lost — Triggers.gs → listTriggers shows what's live.
+//
+//    every 5 min    processScanInbox        invoice photo inbox      InvoiceInbox.gs → setupInvoiceInbox
+//    every 15 min   runScheduler            the jobs in SCHED_JOBS   Scheduler.gs → installScheduler
+//    every 15 min   syncCalendarTasks       + on each calendar edit  CalendarToTasks.gs → installCalendarTaskTrigger
+//    every 30 min   sweepEmailTasks         email → tasks, 7am–7pm   EmailToTasks.gs → installEmailTaskTrigger
+//    every 30 min   syncIngredientPrices    ingredient prices        SyncIngredientPrices.gs → createIngredientPriceTrigger
+//    every 30 min   syncAllCostingsToNotion costings → Notion        SyncCostingsToNotion.gs → updateSyncTrigger
+//    hourly         scanAllSuppliers        supplier invoices (+ Suppliers widget drift refresh)
+//                                                                    ScanSuppliers.gs → createScanTrigger
+//    hourly         savePDFsToDrive         Gmail invoices → Drive   SaveInvoicesToDrive.gs → createSaveToDriveTrigger
+//    hourly         syncSquareAllSheets     Square sell prices       SyncSquarePrices.gs → createSquareAllSyncTrigger
+//    hourly         runPurchaseLedger       purchase ledger / GST    PurchaseLedger.gs → installPurchaseLedger
+//  GBP project (apps-script-gbp, separate 20-trigger limit): syncGoogleReviews 30 min,
+//    syncGoogleMenuPricesTrigger + gbpUnpackPool hourly, gbpPhotoNudge daily ~6am, runResearchReviews
+//    + runResearchSearch Mondays ~5am — GbpCore.gs → installGbpTriggers.
+//  The supplier price drift used to run here Mondays 7am; scanAllSuppliers refreshes it every hour now.
+
 var SCHED_JOBS = [
   // at: 'HH:mm' Melbourne. weekday: 1 = Monday … 7 = Sunday. monthDay: day of month.
   { fn: 'runDailySalesUpdate',      at: '00:30', what: 'Sales daily (SalesDaily.gs)' },
@@ -32,7 +54,6 @@ var SCHED_JOBS = [
   { fn: 'rebuildInvoiceTextCache',  at: '04:00', what: 'Invoice text cache (AddIngredient.gs)' },
   { fn: 'runWeeklyMarginReview',    at: '06:00', what: 'Margin review (MarginReview.gs)' },
   { fn: 'updateFryerOilUsage',      at: '06:00', weekday: 1, what: 'Fryer oil (FryerOil.gs)' },
-  { fn: 'syncDriftToNotion',        at: '07:00', weekday: 1, what: 'Supplier price drift (ScanSuppliers.gs)' },
 ];
 var SCHED_TZ = 'Australia/Melbourne';
 var SCHED_START_WINDOW_MS = 60 * 1000;   // only start a job in the first minute of a run

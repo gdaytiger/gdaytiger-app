@@ -1828,7 +1828,7 @@ function driftSeverity_(daysStale, refreshDays) {
 }
 
 // checkPriceDrift — diagnostic. Run from Apps Script editor anytime OR via
-// syncDriftToNotion() on a weekly trigger. Flags cells that haven't been
+// syncDriftToNotion() at the end of every scanAllSuppliers. Flags cells that haven't been
 // updated in longer than their refreshDays window. Most common cause: supplier
 // renamed the SKU and the parser silently stopped matching.
 //
@@ -1977,16 +1977,6 @@ function driftWriteToNotion_(payload) {
       muteHttpExceptions: true,
     });
   }
-}
-
-// Run once to set up the weekly drift sync (Mondays ~7am).
-function createDriftSyncTrigger() {
-  ScriptApp.newTrigger('syncDriftToNotion')
-    .timeBased()
-    .onWeekDay(ScriptApp.WeekDay.MONDAY)
-    .atHour(7)
-    .create();
-  Logger.log('Weekly drift sync trigger created (Mondays 7am).');
 }
 
 // updateIfChanged — writes to a specific cell address in a known sheet
