@@ -414,6 +414,9 @@ function scanAllSuppliers() {
   try { ihCheckGmail_(); } catch (e) { Logger.log('Invoice health (Gmail) error: ' + e.message); }
   if (SCAN_OVER) Logger.log('⚠ Ran out of time — cutoff NOT advanced, so the skipped invoices are read on the next run.');
   else setLastScanTime();
+  // Refresh the Suppliers widget (drift, NEW SKUs, invoice warnings) after every scan —
+  // otherwise it only updates at the Monday 7am syncDriftToNotion.
+  try { syncDriftToNotion(); } catch (e) { Logger.log('Drift sync after scan failed: ' + e.message); }
 
   Logger.log(`\n=== Complete in ${scanElapsed_()}s. ${total} total price(s) updated. ===`);
   return total;
