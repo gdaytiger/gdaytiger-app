@@ -478,7 +478,10 @@ function sweetsYmd_(v) {
 function sweetsExtractUnitPrice_(flatText, matchSrc) {
   var re;
   try {
-    re = new RegExp('(?:' + matchSrc + ')[^$]{0,60}?\\s(\\d+(?:\\.\\d+)?)\\s\\$?(\\d+\\.\\d{2})\\s(?:(?:\\d+(?:\\.\\d+)?%|NO GST|GST)\\s)*\\$?(\\d[\\d,]*\\.\\d{2})', 'ig');
+    // The quantity may run straight on from the description — Seven Seeds prints
+    // "…Wholebeans5 14.00 0% 70.00" / "…pricing_group_B8 46.00" — so it needn't follow a
+    // space, just not another digit. The qty × price ≈ amount check below catches misreads.
+    re = new RegExp('(?:' + matchSrc + ')[^$]{0,60}?(?<![\\d.])(\\d+(?:\\.\\d+)?)\\s\\$?(\\d+\\.\\d{2})\\s(?:(?:\\d+(?:\\.\\d+)?%|NO GST|GST)\\s)*\\$?(\\d[\\d,]*\\.\\d{2})', 'ig');
   } catch (e) { return null; }
   var m, best = null;
   while ((m = re.exec(flatText)) !== null) {
