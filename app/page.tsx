@@ -1862,7 +1862,7 @@ const COFFEE_BANDS: MarginBands = { red: 65, green: 75 };
 const FOOD_BANDS: MarginBands = { red: 55, green: 65 };
 const SWEETS_BANDS: MarginBands = { red: 45, green: 55 };
 const DEFAULT_BANDS: MarginBands = FOOD_BANDS;
-// Costings → OTHER: bought-in items, costed on the SWEETS tab (SweetsCostings.gs), one band each.
+// Costings → OTHER: bought-in items, costed on the OTHER tab (OtherCostings.gs), one band each.
 // Retail beans run thinner than café items; drinks sit with sweets; merch in between.
 const OTHER_GROUPS = [
   { cat: 'Sweets',      label: 'SWEETS',      bands: SWEETS_BANDS },
@@ -2515,7 +2515,7 @@ function CostingsCard({ costings, ingredientPrices, priceDrift, marginReview, pa
                 <MarginBadges items={groupItems} week={reviewWeek} paymentFees={paymentFees} bands={group.bands} />
                 {groupUncosted.length > 0 && (
                   <p className="text-[11px] mb-2 px-1 leading-snug" style={{ color: 'var(--color-ink-muted)' }}
-                    title="Enter PACK PRICE and PORTIONS on the SWEETS tab of the Food Costings sheet">
+                    title="Enter PACK PRICE and PORTIONS on the OTHER tab of the Food Costings sheet">
                     Needs a cost: {groupUncosted.map(p => p.name).join(', ')}
                   </p>
                 )}

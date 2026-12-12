@@ -3,10 +3,10 @@
  * Added: 2026-11-06
  *
  * Bought-in items have no recipe — cost is the invoice price ÷ portions per
- * unit (+ freight). One row per product lives on the SWEETS tab of the Food
+ * unit (+ freight). One row per product lives on the OTHER tab of the Food
  * Costings sheet; formulas work out cost/portion and GP%.
  *
- *   setupSweetsSheet()        — run ONCE: builds the SWEETS tab with today's
+ *   setupSweetsSheet()        — run ONCE: builds the OTHER tab with today's
  *                                prices. Safe to re-run (won't overwrite).
  *   scanSweetsInvoices_()     — called hourly from scanAllSuppliers(). OCRs
  *                                only NEW Candied / Little Bertha / Dench PDFs
@@ -29,7 +29,22 @@
  */
 
 var SWEETS_SS_ID   = '1nZvWNFaQTrJAt-ilYihZjYZKBzHd6x3qIrjFhdNQqAU';
-var SWEETS_TAB     = 'SWEETS';
+var SWEETS_TAB     = 'OTHER';   // was 'SWEETS' — renamed 12 Dec 2026 (it holds all of costings → Other)
+
+// The OTHER tab. A spreadsheet that still has the old SWEETS tab gets it renamed
+// (data, formulas and column layout untouched).
+function otherSheet_(ss) {
+  ss = ss || SpreadsheetApp.openById(SWEETS_SS_ID);
+  var cur = ss.getSheetByName(SWEETS_TAB);
+  if (cur) return cur;
+  var old = ss.getSheetByName('SWEETS');
+  if (!old) return null;
+  old.setName(SWEETS_TAB);
+  var title = old.getRange(1, 1);
+  if (/^SWEETS/i.test(String(title.getValue()))) title.setValue('OTHER — BOUGHT-IN COSTINGS (sweets, cold drinks, merch, beans)');
+  Logger.log('Renamed the SWEETS tab to ' + SWEETS_TAB);
+  return old;
+}
 var SWEETS_HDR_ROW = 3;          // header row; data starts on row 4
 var SWEETS_FIRST   = 4;
 var SWEETS_DB_ID   = '8f16358a47e54062b5fe1ce7a7480754';
@@ -115,14 +130,14 @@ var SWEETS_SUPPLIERS = [
 
 function setupSweetsSheet() {
   var ss = SpreadsheetApp.openById(SWEETS_SS_ID);
-  var sh = ss.getSheetByName(SWEETS_TAB);
+  var sh = otherSheet_(ss);
   if (sh && sh.getLastRow() >= SWEETS_FIRST) {
-    Logger.log('SWEETS tab already has data — not overwriting. Delete the tab to rebuild.');
+    Logger.log('OTHER tab already has data — not overwriting. Delete the tab to rebuild.');
     return;
   }
   if (!sh) sh = ss.insertSheet(SWEETS_TAB);
 
-  sh.getRange(1, 1).setValue('SWEETS — BOUGHT-IN COSTINGS').setFontWeight('bold').setFontSize(14);
+  sh.getRange(1, 1).setValue('OTHER — BOUGHT-IN COSTINGS (sweets, cold drinks, merch, beans)').setFontWeight('bold').setFontSize(14);
   sh.getRange(2, 1).setValue('Pack price auto-updates from Candied / Little Bertha / Dench invoices. ' +
     'Sell price auto-updates from Square. Edit PORTIONS / FREIGHT % by hand. GP is ex-GST. ' +
     'Bands: red <45%, amber 45–55%, green 55%+.').setFontStyle('italic');
@@ -139,14 +154,14 @@ function setupSweetsSheet() {
   }
   formatSweetsSheet_(sh);
   SpreadsheetApp.flush();
-  Logger.log('SWEETS tab created with ' + SWEETS_SEED.length + ' rows.');
+  Logger.log('OTHER tab created with ' + SWEETS_SEED.length + ' rows.');
 }
 
 // Appends any SWEETS_SEED row the tab has never had (tracked in SWEETS_KNOWN),
 // so new products go live on the next sync without a manual setup run. A row
 // you delete by hand is not re-added.
 function ensureSweetsRows_(log) {
-  var sh = SpreadsheetApp.openById(SWEETS_SS_ID).getSheetByName(SWEETS_TAB);
+  var sh = otherSheet_();
   if (!sh) return 0;
   // Dec 2026: tabs made before the CATEGORY column get it (existing rows = Sweets),
   // and every row's formulas are rewritten so only Sweets carry the takeaway bag.
@@ -244,7 +259,7 @@ var SWEETS_BAG_EXPR_ = 'IFERROR(N(' + SWEETS_BAG_CELL + ')/' + SWEETS_BAG_PACK +
 
 // Run once after deploying: rewrites COST/GP/STATUS formulas on every existing row.
 function applySweetsFormulas() {
-  var sh = SpreadsheetApp.openById(SWEETS_SS_ID).getSheetByName(SWEETS_TAB);
+  var sh = otherSheet_();
   for (var r = SWEETS_FIRST; r <= sh.getLastRow(); r++) {
     if (String(sh.getRange(r, SW.ITEM).getValue()).trim()) writeSweetsFormulas_(sh, r);
   }
@@ -280,7 +295,7 @@ function formatSweetsSheet_(sh) {
 }
 
 function readSweetsRows_() {
-  var sh = SpreadsheetApp.openById(SWEETS_SS_ID).getSheetByName(SWEETS_TAB);
+  var sh = otherSheet_();
   if (!sh) return { sheet: null, rows: [] };
   var last = sh.getLastRow();
   if (last < SWEETS_FIRST) return { sheet: sh, rows: [] };
@@ -310,7 +325,7 @@ function readSweetsRows_() {
 function scanSweetsInvoices_(log) {
   log = log || [];
   var data = readSweetsRows_();
-  if (!data.sheet) { log.push('[Sweets] SWEETS tab missing — run setupSweetsSheet()'); return 0; }
+  if (!data.sheet) { log.push('[Sweets] OTHER tab missing — run setupSweetsSheet()'); return 0; }
 
   var props = PropertiesService.getScriptProperties();
   var seen = {};
@@ -488,7 +503,7 @@ function sweetsRowForLine_(supplier, code, description) {
 }
 function sweetsTracksLine_(supplier, code, description) { return !!sweetsRowForLine_(supplier, code, description); }
 
-// Called by a supplier scanner (Redi Milk) for a line the SWEETS tab prices: writes
+// Called by a supplier scanner (Redi Milk) for a line the OTHER tab prices: writes
 // the pack price (same >40% jump guard as the sweets scanner). True = handled.
 function sweetsPriceFromScan_(supplier, description, price, log) {
   var r = sweetsRowForLine_(supplier, '', description);
@@ -498,7 +513,7 @@ function sweetsPriceFromScan_(supplier, description, price, log) {
     if (log) log.push('  [Sweets] ⚠ ' + r.name + ' $' + old + ' → $' + price + ' (>40% jump) — NOT applied');
     return true;
   }
-  var sh = SpreadsheetApp.openById(SWEETS_SS_ID).getSheetByName(SWEETS_TAB);
+  var sh = otherSheet_();
   if (old === null || Math.abs(price - old) >= 0.005) {
     sh.getRange(r.row, SW.PACK).setValue(price);
     if (log) log.push('  [Sweets] ' + r.name + ' $' + (old === null ? '—' : old) + ' → $' + price + ' (' + supplier + ')');
@@ -623,7 +638,10 @@ function listSquareSweetCandidates() {
 
 // ─── NOTION SYNC ──────────────────────────────────────────────────────────────
 
-function syncSweetsToNotion() {
+// Old name — kept so existing triggers and habits still work.
+function syncSweetsToNotion() { return syncOtherToNotion(); }
+
+function syncOtherToNotion() {
   var key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   if (!key) throw new Error('NOTION_API_KEY not set.');
   var log = [];
@@ -632,7 +650,7 @@ function syncSweetsToNotion() {
   try { if (sweetsClearTrackedSkus_(log)) syncDriftToNotion(); } catch (e) { log.push('[Sweets] NEW SKU clear error: ' + e.message); }
 
   var data = readSweetsRows_();
-  if (!data.sheet) return 'Sweets sync: SWEETS tab missing — run setupSweetsSheet()';
+  if (!data.sheet) return 'Sweets sync: OTHER tab missing — run setupSweetsSheet()';
 
   // Notion pages in Sweets OR Food (bought-in pages moved across on first run).
   var pages = sweetsNotionPages_(key);
@@ -677,7 +695,7 @@ function syncSweetsToNotion() {
     Utilities.sleep(300);
   });
 
-  var summary = ['Sweets sync: ' + new Date().toLocaleString('en-AU'),
+  var summary = ['Other sync: ' + new Date().toLocaleString('en-AU'),
     'UPDATED (' + updated.length + '): ' + (updated.join(', ') || 'none'),
     'CREATED (' + created.length + '): ' + (created.join(', ') || 'none'),
     'ERRORS (' + skipped.length + '): ' + (skipped.join('; ') || 'none')].concat(log).join('\n');

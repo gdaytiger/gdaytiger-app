@@ -464,7 +464,7 @@ function scanFoodSuppliers(cutoffOverride) {
       recordUnmappedItems_('5Ways', items, function (it) {
         return fiveWaysEffective.some(function (m) { return matchesAny(it.itemCode, m.match); })
             || FIVEWAYS_COFFEE_MAP.some(function (m) { return matchesAny(it.itemCode, m.match); })
-            || sweetsTracksCode_('5Ways', it.itemCode);   // cold drinks on the SWEETS tab (costings → Other)
+            || sweetsTracksCode_('5Ways', it.itemCode);   // cold drinks on the OTHER tab (costings → Other)
       }, log);
     });
   } catch(e) { log.push('ERROR (5Ways): ' + e.message); }
@@ -1718,7 +1718,7 @@ const NEW_SKU_IGNORE = {
 function newSkuIgnored_(supplier, description, code) {
   const words = NEW_SKU_IGNORE[supplier];
   if (words && (matchesAny(description, words) || (code && matchesAny(String(code), words)))) return true;
-  // Bought-in products priced on the SWEETS tab (costings → Other) aren't new.
+  // Bought-in products priced on the OTHER tab (costings → Other) aren't new.
   try { if (sweetsTracksLine_(supplier, code, description)) return true; } catch (e) {}
   return false;
 }
