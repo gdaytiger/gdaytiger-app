@@ -75,9 +75,11 @@ var SWEETS_SEED = [
   ['MINERAL WATER',       '5Ways',       'SPMW',             53.70, 'N', 24, 0, 6.00,  'Mineral Water',    '', '2026-12-08', 'Cold Drinks'],
   ['WATER',               '5Ways',       'APNMW',            38.16, 'N', 24, 0, 4.00,  'Water',            '', '2026-12-08', 'Cold Drinks'],
   ['ORANGE JUICE',        'Redi Milk',   'SIMPLE JUICERY.*ORANGE', 35.60, 'N', 12, 0, 7.00,  'Orange Juice',     '', '2026-12-08', 'Cold Drinks'],
-  ['COKE',                '',            '',                 '',    'N', '', 0, 4.00,  'Coke',             '', '',           'Cold Drinks'],
-  ['COKE ZERO SUGAR',     '',            '',                 '',    'N', '', 0, 4.00,  'Coke Zero Sugar',  '', '',           'Cold Drinks'],
-  ['YUMBO',               '',            '',                 '',    'N', '', 0, 5.00,  'Yumbo',            '', '',           'Cold Drinks'],
+  // Coke: Woolworths receipts, GST-incl; PACK = price per can (slab ÷ 24/30), PORTIONS 1.
+  ['COKE',                'Woolworths',  'Coca Cola (?:Classic|Drink Cans)', '', 'Y', 1, 0, 4.00, 'Coke',      '', '',           'Cold Drinks'],
+  ['COKE ZERO SUGAR',     'Woolworths',  'Coca Cola Zero',    '',    'Y', 1,  0, 4.00,  'Coke Zero Sugar',  '', '',           'Cold Drinks'],
+  // Yumbo: Xero invoice emails, $49.50 ex-GST a slab of 24 (Ben, Jan 2026: "$2.05 a can").
+  ['YUMBO',               'Yumbo',       'Yumbo Lemonade',   49.50, 'N', 24, 0, 5.00,  'Yumbo',            '', '2026-09-23', 'Cold Drinks'],
   // Retail beans — Seven Seeds (match = product code), GST-free on the invoice.
   ['GOLDEN GATE (250G)',  'Seven Seeds', 'GG-BL-250G',       14.00, 'N', 1,  0, 21.00, 'Golden Gate',      '', '2026-12-01', 'Beans'],
   ['GOLDEN GATE (1KG)',   'Seven Seeds', 'GG-BL-1KG',        46.00, 'N', 1,  0, 72.00, '1 KG GG',          '', '2026-12-01', 'Beans'],
@@ -103,6 +105,10 @@ var SWEETS_SUPPLIERS = [
   // OTHER: retail bean bags by Seven Seeds product code; drinks by 5Ways item code.
   { name: 'Seven Seeds',    folderId: '1vUmERqIJC09Roy1GaymUbP0xuPmui0Ok', filter: /Invoice INV/i },
   { name: '5Ways',          folderId: '1nD4Mp3Un5Ixai9nP1-t3UuiRUeNQ67D4', filter: /TAX INVOICE/i, byItemCode: true },
+  // Coke slabs off Woolworths eReceipts — price per can.
+  { name: 'Woolworths',     folderId: '1uy3U9JoIhHsl2Rjp_XBn8qS4Bj06yl-V', filter: /eReceipt/i, perCan: true },
+  // Yumbo bills by Xero email (PDF attached), not Drive.
+  { name: 'Yumbo',          gmail: 'from:post.xero.com subject:Yumbo subject:Invoice has:attachment', filter: /Invoice/i },
 ];
 
 // ─── SETUP ────────────────────────────────────────────────────────────────────
@@ -180,6 +186,20 @@ function ensureSweetsRows_(log) {
   }
   // Existing rows with PORTIONS still blank pick it up from the seed once it's known
   // (e.g. Orange Juice: 12 bottles a case, 9 Dec 2026). A value typed on the tab always wins.
+  // Rows seeded without a supplier (Coke, Coke Zero, Yumbo — Dec 2026) pick up the
+  // seed's supplier / match / GST / portions / pack once known. Only when SUPPLIER is blank.
+  var seedBy = {};
+  SWEETS_SEED.forEach(function (s) { if (s[1]) seedBy[String(s[0]).toUpperCase()] = s; });
+  if (last >= SWEETS_FIRST) {
+    sh.getRange(SWEETS_FIRST, 1, last - SWEETS_FIRST + 1, SW.SUPPLIER).getValues().forEach(function (v, i) {
+      var n = String(v[SW.ITEM - 1] || '').trim().toUpperCase(), sd = seedBy[n];
+      if (!n || !sd || String(v[SW.SUPPLIER - 1] || '').trim()) return;
+      var r = SWEETS_FIRST + i;
+      sh.getRange(r, SW.SUPPLIER, 1, 6).setValues([[sd[1], sd[2], sd[3], sd[4], sd[5], sd[6]]]);
+      if (sd[10]) sh.getRange(r, SW.LAST_INV).setValue(sd[10]);
+      if (log) log.push('[Sweets] ' + n + ' now priced from ' + sd[1]);
+    });
+  }
   var seedPortions = {}, seedMatch = {};
   SWEETS_SEED.forEach(function (s) {
     if (s[5] !== '') seedPortions[String(s[0]).toUpperCase()] = s[5];
@@ -302,6 +322,7 @@ function scanSweetsInvoices_(log) {
   SWEETS_SUPPLIERS.forEach(function (sup) {
     var rows = data.rows.filter(function (r) { return r.supplier === sup.name && r.match; });
     if (!rows.length) return;
+    if (sup.gmail) { updates += sweetsScanGmail_(sup, rows, data, seen, newlySeen, cutoffStr, log); return; }
     var folder = null;
     try {
       if (sup.folderId) folder = DriveApp.getFolderById(sup.folderId);
@@ -334,7 +355,9 @@ function scanSweetsInvoices_(log) {
         // Never let an invoice older than the one already recorded overwrite this row.
         var rowLast = sweetsYmd_(r.lastInv);
         if (invDate && rowLast && invDate < rowLast) return;
-        var unit = sup.byItemCode ? sweets5WaysPrice_(text, r.match) : sweetsExtractUnitPrice_(flat, r.match);
+        var unit = sup.byItemCode ? sweets5WaysPrice_(text, r.match)
+                 : sup.perCan ? sweetsCanPrice_(flat, r.match)
+                 : sweetsExtractUnitPrice_(flat, r.match);
         if (unit === null) return;
         var old = r.pack;
         if (old && Math.abs(unit - old) / old > SWEETS_MAX_JUMP) {
@@ -358,6 +381,60 @@ function scanSweetsInvoices_(log) {
   }
   SpreadsheetApp.flush();
   return updates;
+}
+
+// Gmail-billed supplier (Yumbo): read the PDF on each invoice email (oldest first).
+function sweetsScanGmail_(sup, rows, data, seen, newlySeen, cutoffStr, log) {
+  var updates = 0;
+  var after = Utilities.formatDate(new Date(Date.now() - 45 * 86400000), 'Australia/Melbourne', 'yyyy/MM/dd');
+  var msgs = [];
+  GmailApp.search(sup.gmail + ' after:' + after).forEach(function (th) {
+    th.getMessages().forEach(function (m) { if (!seen[m.getId()]) msgs.push(m); });
+  });
+  msgs.sort(function (a, b) { return a.getDate() - b.getDate(); });
+  if (!msgs.length) { log.push('[Sweets/' + sup.name + '] no new invoices'); return 0; }
+  msgs.forEach(function (m) {
+    newlySeen.push(m.getId());
+    var invDate = Utilities.formatDate(m.getDate(), 'Australia/Melbourne', 'yyyy-MM-dd');
+    if (invDate < cutoffStr) return;
+    var pdf = m.getAttachments().filter(function (a) { return /\.pdf$/i.test(a.getName()) && sup.filter.test(a.getName()); })[0];
+    if (!pdf) return;
+    var text = extractPdfTextFromBlob_(pdf.copyBlob());
+    if (!text) return;
+    var flat = text.replace(/\s+/g, ' ');
+    rows.forEach(function (r) {
+      var rowLast = sweetsYmd_(r.lastInv);
+      if (rowLast && invDate < rowLast) return;
+      var unit = sweetsExtractUnitPrice_(flat, r.match);
+      if (unit === null) return;
+      var old = r.pack;
+      if (old && Math.abs(unit - old) / old > SWEETS_MAX_JUMP) {
+        log.push('[Sweets] ⚠ ' + r.name + ' $' + old + ' → $' + unit + ' (>40% jump) in ' + pdf.getName() + ' — NOT applied');
+        return;
+      }
+      if (old === null || Math.abs(unit - old) >= 0.005) {
+        data.sheet.getRange(r.row, SW.PACK).setValue(unit);
+        log.push('[Sweets] ' + r.name + ' $' + (old === null ? '—' : old) + ' → $' + unit + ' (' + sup.name + ' ' + pdf.getName() + ')');
+        r.pack = unit; updates++;
+      }
+      data.sheet.getRange(r.row, SW.LAST_INV).setValue(invDate); r.lastInv = invDate;
+    });
+  });
+  return updates;
+}
+
+// Woolworths eReceipt slab line → price per can, e.g. "^#Coca Cola Classic 30x375ml 31.00"
+// → 31.00 ÷ 30 = 1.03; "… 24x375ml Qty 2 @ $24.00 each 48.00" → 48 ÷ 2 ÷ 24. GST-incl.
+function sweetsCanPrice_(flatText, matchSrc) {
+  var re;
+  try {
+    re = new RegExp('(?:' + matchSrc + ')[^$#^]{0,25}?(\\d+)\\s*x\\s*\\d+\\s*ml\\s+(?:Qty\\s+(\\d+)\\s+@\\s+\\$?[\\d.]+\\s+each\\s+)?\\$?(\\d+\\.\\d{2})', 'i');
+  } catch (e) { return null; }
+  var m = re.exec(flatText);
+  if (!m) return null;
+  var cans = parseInt(m[1], 10), qty = m[2] ? parseInt(m[2], 10) : 1, amount = parseFloat(m[3]);
+  if (!(cans > 0) || !(qty > 0) || !(amount > 0)) return null;
+  return Math.round(amount / qty / cans * 100) / 100;
 }
 
 // LAST INVOICE cell → 'YYYY-MM-DD' (the sheet may hold a Date or a string).
