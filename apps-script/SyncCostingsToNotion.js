@@ -43,7 +43,7 @@ function syncCostingsToNotion() {
 
     // Only record "changed from" when GP actually moved this run.
     const prevPct = (pctSame || GP_MIGRATING_()) ? null : product.currentPct;
-    const result = updateNotionPage(product.id, values.sellPrice, values.profitPct, values.cost, NOTION_KEY, prevPct);
+    const result = updateNotionPage(product.id, values.sellPrice, values.profitPct, values.cost, NOTION_KEY, prevPct, product.name, 'Food');
     Utilities.sleep(300);
     if (result.ok) {
       const chg = prevPct != null ? ' (was ' + prevPct.toFixed(1) + '%)' : '';
@@ -201,7 +201,7 @@ function extractSheetValues(data, sectionRow) {
 // records "Prev Profit %" + "Profit Changed" so the TIGER OS tile can show what
 // the margin changed from. Pass null when GP is unchanged so the last real change
 // is preserved (window = until it changes again).
-function updateNotionPage(pageId, sellPrice, profitPct, cost, notionKey, prevPct) {
+function updateNotionPage(pageId, sellPrice, profitPct, cost, notionKey, prevPct, name, category) {
   var props = {
     'Sell Price': { number: Math.round(sellPrice * 100) / 100 },
     'Profit %':   { number: Math.round(profitPct * 10)  / 10  },
@@ -224,6 +224,17 @@ function updateNotionPage(pageId, sellPrice, profitPct, cost, notionKey, prevPct
   });
   const data = JSON.parse(res.getContentText());
   if (data.object === 'error') return { ok: false, error: data.message };
+
+  // Mirror to Supabase (CostingsStore.js) — same values. With the name it upserts
+  // (creates a row for a product first made in Notion); otherwise keyed by the page.
+  var mirror = { notion_page_id: pageId, sell_price: csR2_(sellPrice), profit_pct: csR1_(profitPct) };
+  if (name) { mirror.name = String(name).trim(); if (category) mirror.category = category; }
+  if (cost != null && isFinite(cost)) mirror.cost = csR2_(cost);
+  if (props['Prev Profit %']) {
+    mirror.prev_profit_pct = props['Prev Profit %'].number;
+    mirror.profit_changed  = props['Profit Changed'].date ? props['Profit Changed'].date.start : null;
+  }
+  csUpsertCostings_([mirror]);
   return { ok: true };
 }
 
@@ -285,7 +296,7 @@ function syncCoffeeToNotion() {
 
     // Only record "changed from" when GP actually moved this run.
     const prevPct = (pctSame || GP_MIGRATING_()) ? null : product.currentPct;
-    const result = updateNotionPage(product.id, values.sellPrice, values.profitPct, values.cost, NOTION_KEY, prevPct);
+    const result = updateNotionPage(product.id, values.sellPrice, values.profitPct, values.cost, NOTION_KEY, prevPct, product.name, 'Coffee');
     Utilities.sleep(300);
     if (result.ok) {
       const chg = prevPct != null ? ' (was ' + prevPct.toFixed(1) + '%)' : '';

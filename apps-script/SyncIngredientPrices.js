@@ -143,6 +143,7 @@ function sipCollectPrices_() {
 }
 
 function sipWriteToNotion_(prices) {
+  csSetData_('ingredient_prices', prices);   // Supabase copy (CostingsStore.js)
   const json = JSON.stringify(prices);
   const headers = {
     'Authorization': 'Bearer ' + SIP_NOTION_API_KEY,

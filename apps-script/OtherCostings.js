@@ -661,6 +661,7 @@ function syncOtherToNotion() {
     if (!pg) return;
     var ar = sweetsNotion_('patch', 'pages/' + pg.id, key, { archived: true });
     log.push(ar.object === 'error' ? '[Sweets] archive ' + n + ' failed: ' + ar.message : '[Sweets] archived Notion page: ' + n);
+    if (ar.object !== 'error') csDeleteCosting_({ notion_page_id: pg.id });   // Supabase copy (CostingsStore.js)
     delete pages[n];
   });
 
@@ -675,6 +676,8 @@ function syncOtherToNotion() {
       props['Name'] = { title: [{ text: { content: r.name } }] };
       var res = sweetsNotion_('post', 'pages', key, { parent: { database_id: SWEETS_DB_ID }, properties: props });
       (res.object === 'error') ? skipped.push(r.name + ': ' + res.message) : created.push(r.name);
+      if (res.object !== 'error') csUpsertCostings_([{ name: r.name, notion_page_id: res.id, category: r.category,
+        sell_price: csR2_(r.sell), cost: csR2_(r.cost), profit_pct: csR1_(r.gp) }]);
       Utilities.sleep(300);
       return;
     }
@@ -690,7 +693,16 @@ function syncOtherToNotion() {
     }
     var up = sweetsNotion_('patch', 'pages/' + page.id, key, { properties: props });
     if (up.object === 'error') skipped.push(r.name + ': ' + up.message);
-    else updated.push(r.name + (r.gp !== null ? ' ' + r.gp.toFixed(1) + '%' : ' (uncosted)'));
+    else {
+      updated.push(r.name + (r.gp !== null ? ' ' + r.gp.toFixed(1) + '%' : ' (uncosted)'));
+      // Supabase copy (CostingsStore.js) — only the fields this run wrote to Notion.
+      var m = { notion_page_id: page.id, category: r.category };
+      if (r.sell !== null) m.sell_price = csR2_(r.sell);
+      if (r.cost !== null) m.cost = csR2_(r.cost);
+      if (r.gp !== null)   m.profit_pct = csR1_(r.gp);
+      if (props['Prev Profit %']) { m.prev_profit_pct = props['Prev Profit %'].number; m.profit_changed = props['Profit Changed'].date.start; }
+      csUpsertCostings_([m]);
+    }
     Utilities.sleep(300);
   });
 

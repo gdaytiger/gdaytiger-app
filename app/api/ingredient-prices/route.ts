@@ -1,9 +1,21 @@
 import { NextResponse } from 'next/server';
 import { notionFetch } from '@/app/lib/notion';
+import { COSTINGS_ON_SUPABASE, getAppData } from '@/app/lib/costingsStore';
 
 const NOTION_PAGE_ID = '3403c99c0e858113a941c2118b3cdef9';
 
 export async function GET() {
+  // Supabase first when switched on (written by SyncIngredientPrices.js → /api/script-data).
+  // Falls through to Notion until the first script run has filled it.
+  if (COSTINGS_ON_SUPABASE) {
+    try {
+      const data = await getAppData('ingredient_prices');
+      if (data) return NextResponse.json(data);
+    } catch (e) {
+      console.error('[ingredient-prices] Supabase read failed, using Notion:', e);
+    }
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let allBlocks: any[] = [];
   let cursor: string | undefined;

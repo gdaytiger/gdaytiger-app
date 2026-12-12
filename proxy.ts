@@ -40,6 +40,11 @@ export function proxy(request: NextRequest) {
   if (pathname === '/api/script-task' && request.method === 'POST') {
     return NextResponse.next();
   }
+  // Apps Script → Supabase costings / margin review / ingredient prices — no cookie; the
+  // route checks Bearer CRON_SECRET itself.
+  if (pathname === '/api/script-data' && request.method === 'POST') {
+    return NextResponse.next();
+  }
   // Google Calendar sync (Apps Script) — no cookie; the route checks Bearer CRON_SECRET itself.
   if (pathname === '/api/calendar' && request.method === 'POST') {
     return NextResponse.next();

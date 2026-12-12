@@ -748,6 +748,7 @@ function mrFetchCostings_() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function mrWriteToNotion_(payload) {
+  csSetData_('margin_review', payload);   // Supabase copy (CostingsStore.js)
   var json = JSON.stringify(payload);
   var headers = {
     'Authorization': 'Bearer ' + SIP_NOTION_API_KEY,

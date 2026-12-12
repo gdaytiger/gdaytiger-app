@@ -402,6 +402,8 @@ function apCreateNotionProduct_(name, category) {
   });
   const data = JSON.parse(res.getContentText());
   if (data.object === 'error') return { ok: false, error: data.message };
+  // Supabase copy (CostingsStore.js) — the price syncs fill cost / sell / GP next.
+  csUpsertCostings_([{ name: name, category: category, notion_page_id: data.id }]);
   return { ok: true, id: data.id };
 }
 

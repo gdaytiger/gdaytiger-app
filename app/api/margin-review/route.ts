@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { COSTINGS_ON_SUPABASE, getAppData } from '@/app/lib/costingsStore';
 
 // Reads the `margin_review` JSON code block from the TIGEROS Notion OS page.
 // The block is written weekly (Mondays 6am) by Apps Script
@@ -54,6 +55,17 @@ async function notionFetch(path: string): Promise<any> {
 }
 
 export async function GET() {
+  // Supabase first when switched on (written by MarginReview.js → /api/script-data).
+  // Falls through to Notion until the first Monday run has filled it.
+  if (COSTINGS_ON_SUPABASE) {
+    try {
+      const data = await getAppData<MarginReviewPayload>('margin_review');
+      if (data) return NextResponse.json(data);
+    } catch (e) {
+      console.error('[margin-review] Supabase read failed, using Notion:', e);
+    }
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let allBlocks: any[] = [];
   let cursor: string | undefined;
