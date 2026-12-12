@@ -922,13 +922,6 @@ function parseWfPlasticInvoice_(text) {
   return { line: line, freight: freight, sheets: sheets, per20k: per20k };
 }
 
-// One-off backfill (15 months) — WF Plastic reorders about yearly.
-function rescanWfPlastic() {
-  const log = [];
-  scanWfPlasticFromGmail_(new Date(Date.now() - 450 * 24 * 60 * 60 * 1000), log);
-  Logger.log(log.join('\n'));
-}
-
 // "<desc> $<total> Qty: <n>" → [{ description, unitPrice, qty, total }]
 function parseFaireOrderText_(text) {
   const flat = String(text || '')
@@ -953,37 +946,6 @@ function parseFaireOrderText_(text) {
 // Fennel H10 after a "Box (20)" line was written as a per-each price.
 function rescanFoodLast7Days() {
   return scanFoodSuppliers(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
-}
-
-// One-off: re-read 5Ways FOOD invoices only, over the last 90 days (oldest → newest,
-// newest wins). Used 23 Nov 2026 after adding item codes (HTK, BCPO4, AMSRF12.5,
-// BSB15, PCS, WV4) and un-crossing brown/raw sugar. Doesn't touch the last-scan time.
-function rescan5WaysFood90Days() {
-  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-  const sheet  = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
-  const maps   = withScannerMap_(FIVEWAYS_MAP, '5Ways', 'food');
-  const log    = ['--- 5WAYS FOOD (90-day rescan) ---'];
-  let updates  = 0;
-  const files  = getSortedPdfs(FOLDER_5WAYS, 'TAX INVOICE', cutoff);
-  log.push(`${files.length} invoice(s)`);
-  files.forEach(f => {
-    const text = extractPdfText(f.getId()); if (!text) return;
-    parse5WaysLines(text).forEach(item => {
-      maps.forEach(map => {
-        if (matchesAny(item.itemCode, map.match)) {
-          if (updateIfChanged(sheet, map.cell, map.convert(item.unitPrice), map.note, log)) updates++;
-        }
-      });
-    });
-  });
-  Logger.log(log.join('\n') + `\n\n${updates} price change(s).`);
-}
-
-// One-off backfill for Faire only (food side). Doesn't touch the last-scan timestamp.
-function rescanFaire() {
-  const log = [];
-  const n = scanFaireFromGmail_(new Date(Date.now() - 60 * 24 * 60 * 60 * 1000), log);
-  Logger.log(log.join('\n') + `\n\n${n} price(s) updated.`);
 }
 
 // One-off: log what the parser sees in the latest Faire order email.
@@ -2307,33 +2269,6 @@ function addCandiedBakeryPriceRows() {
 }
 
 // ─── DIAGNOSTICS ──────────────────────────────────────────────────────────────
-
-function debugSheetLabels() {
-  const targets = [
-    'ALTERNATIVE DAIRY', 'HAPPY HAPPY SOY', 'SUNGOLD',
-    'GOLDEN GATE', 'F BOMB', 'JNR DARK', 'MORK', 'MÖRK',
-    'NAPKIN', 'WHITE/BROWN TRAY', 'CIABATTA', 'SAUERKRAUT',
-    'CHICKEN', 'MCLURES', 'CROISSANT', 'CHOC MARSHMALLOW', 'BROWNIE', 'CANDIED PIE'
-  ];
-  for (const ssId of [SS_FOOD, SS_COFFEE]) {
-    const ss = SpreadsheetApp.openById(ssId);
-    Logger.log(`\n=== ${ss.getName()} ===`);
-    Logger.log('Sheets: ' + ss.getSheets().map(s => s.getName()).join(', '));
-    for (const sheet of ss.getSheets()) {
-      const data = sheet.getDataRange().getValues();
-      for (let r = 0; r < data.length; r++) {
-        for (let c = 0; c < data[r].length; c++) {
-          const val = String(data[r][c]).toUpperCase();
-          for (const t of targets) {
-            if (val.includes(t.toUpperCase()))
-              Logger.log(`  FOUND [${sheet.getName()} R${r+1}C${c+1}] "${data[r][c]}"`);
-          }
-        }
-      }
-    }
-  }
-  Logger.log('\nSearch complete.');
-}
 
 // ─── SQUARE → SPREADSHEET RETAIL PRICE SYNC ──────────────────────────────────
 // Pulls live retail prices from Square and writes to FOOD sheet "Retail Price" rows.

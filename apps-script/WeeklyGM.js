@@ -35,16 +35,6 @@ function runWeeklyGM() {
              week.weekStart, week.weekEnd, week.gm, week.coveragePct, week.coveredNet, week.totalNet);
 }
 
-function backfillWeeklyGM() {
-  var weeks = [];
-  for (var n = 8; n >= 1; n--) {
-    var w = buildWeeklyGM_(n);
-    weeks.push(w);
-    Logger.log('%s: %s%% (coverage %s%%)', w.weekStart, w.gm, w.coveragePct);
-  }
-  gmSave_(weeks);
-}
-
 function printWeeklyGM() {
   Logger.log(JSON.stringify(buildWeeklyGM_(1), null, 2));
 }

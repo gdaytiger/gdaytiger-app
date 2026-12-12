@@ -22,12 +22,6 @@ var AFL_TEAM_NAME = 'St Kilda';
 var AFL_GAME_HOURS = 3;            // calendar event length
 var AFL_UA = 'TigerOS-calendar-sync/1.0'; // Squiggle asks API users to identify themselves
 
-// Kept for the setup step: nothing to install — Scheduler.gs runs syncAflFixture daily at 4am.
-function installAflFixtureWatch() {
-  Logger.log('AFL fixture watch: Scheduler.gs runs it every day from 4am — no trigger needed. Checking now…');
-  syncAflFixture();
-}
-
 function previewAflFixture() { return aflFixtureRun_(true); }
 function syncAflFixture() { return aflFixtureRun_(false); }
 

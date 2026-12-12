@@ -436,25 +436,3 @@ function updateSyncTrigger() {
   ScriptApp.newTrigger('syncAllCostingsToNotion').timeBased().everyMinutes(30).create();
   Logger.log('✓ 30-minute trigger updated → syncAllCostingsToNotion (FOOD + COFFEE).');
 }
-
-// ─── RENAME ALL NOTION ITEMS TO UPPERCASE ────────────────────────────────────
-// Run once, then delete this function.
-function uppercaseAllNotionNames() {
-  var DB_ID      = '8f16358a47e54062b5fe1ce7a7480754';
-  var NOTION_KEY = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
-  var products   = getNotionProducts(DB_ID, NOTION_KEY);
-  products.forEach(function(p) {
-    var upper = p.name.toUpperCase();
-    if (upper === p.name) return;
-    UrlFetchApp.fetch('https://api.notion.com/v1/pages/' + p.id, {
-      method: 'patch',
-      headers: { 'Authorization': 'Bearer ' + NOTION_KEY,
-                 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' },
-      payload: JSON.stringify({ properties: { Name: { title: [{ text: { content: upper } }] } } }),
-      muteHttpExceptions: true,
-    });
-    Logger.log('Renamed: "' + p.name + '" → "' + upper + '"');
-    Utilities.sleep(200);
-  });
-  Logger.log('Done.');
-}

@@ -345,15 +345,3 @@ function appendAudit_(when, counter, text) {
     Logger.log('Audit log failed (non-fatal): %s', e);
   }
 }
-
-function testTakeawayCupCounter() {
-  var props = PropertiesService.getScriptProperties();
-  var locationId = props.getProperty(PK_LOCATION_ID) || cacheSquareLocation_();
-
-  var end = new Date();
-  var start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
-  var n = countTakeawayCupsBetween_(locationId, start.toISOString(), end.toISOString());
-  Logger.log('Last 7 days TA+LG cup count: %s', n);
-  Logger.log('Current counter: %s / %s', props.getProperty(PK_COUNTER), TA_CUP_THRESHOLD);
-  Logger.log('Watermark: %s', props.getProperty(PK_WATERMARK));
-}

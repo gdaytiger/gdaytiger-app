@@ -657,24 +657,3 @@ function authoriseInvoicePdf() {
   f.setTrashed(true);
   Logger.log('Docs permission OK.');
 }
-
-// One-off: seed the log with the 13 Paul's Eggs invoices already emailed by hand
-// on 30/11/2026, so dupe + missed-week checks work from day one. Run once.
-function seedPaulsEggsHistory() {
-  const sheet = inboxLogSheet_();
-  const s = 'Pauls Eggs (PKD Family Trust)';
-  const rows = [
-    ['92242', '2026-08-27', 85, 'account'], ['92312', '2026-09-04', 85, 'unknown'], ['92380', '2026-09-11', 85, 'account'],
-    ['92452', '2026-09-18', 85, 'account'], ['92516', '2026-09-24', 170, 'account'], ['92586', '2026-10-02', 85, 'unknown'],
-    ['92659', '2026-10-09', 85, 'account'], ['92732', '2026-10-16', 85, 'account'], ['92798', '2026-10-23', 85, 'account'],
-    ['92861', '2026-10-30', 170, 'account'], ['92921', '2026-11-06', 85, 'account'], ['93055', '2026-11-20', 85, 'account'],
-    ['93122', '2026-11-27', 170, 'account'],
-  ];
-  rows.forEach(function (r) {
-    if (inboxFindRow_(s, r[0])) return;
-    const d = inboxParseDate_(r[1]);
-    sheet.appendRow([new Date(2026, 10, 30), 'manual (chat)', s, r[0], d, r[2], r[3], 'high', '',
-      inboxSubject_(s, r[0], d, false), '', '', 'sent', '41574816844', "Paul's Eggs", '']);
-  });
-  Logger.log('Seeded ' + rows.length + " Paul's Eggs invoices.");
-}

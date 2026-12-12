@@ -490,19 +490,6 @@ function plDedupe_(rows) {
   });
 }
 
-// One-off cleanup: physically remove repeat rows from PURCHASES.
-function dedupePurchaseLedger() {
-  var sheet = plSheet_();
-  var n = sheet.getLastRow() - 1;
-  if (n <= 0) return;
-  var rows = sheet.getRange(2, 1, n, PL_HEADERS.length).getValues();
-  var keep = plDedupe_(rows);
-  sheet.getRange(2, 1, n, PL_HEADERS.length).clearContent();
-  if (keep.length) sheet.getRange(2, 1, keep.length, PL_HEADERS.length).setValues(keep);
-  Logger.log('Removed %s repeat row(s); %s kept.', n - keep.length, keep.length);
-  plPublish_();
-}
-
 function plPublish_() {
   var sheet = plSheet_();
   var n = sheet.getLastRow() - 1;

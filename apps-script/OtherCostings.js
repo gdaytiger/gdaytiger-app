@@ -619,23 +619,6 @@ function sweetsVariationPrice_(item, variation) {
   return pm ? pm.amount : null;
 }
 
-function listSquareSweetCandidates() {
-  var token = PropertiesService.getScriptProperties().getProperty('SQUARE_ACCESS_TOKEN');
-  var log = [];
-  var items = squareFetchAllItems_(token, log) || [];
-  var kw = /cookie|brownie|cake|slice|pie|muffin|granola|friand|tart|scroll|biscuit|danish|croissant/i;
-  items.forEach(function (o) {
-    var name = o.item_data && o.item_data.name || '';
-    if (!kw.test(name)) return;
-    var vars = ((o.item_data && o.item_data.variations) || []).map(function (v) {
-      var d = v.item_variation_data || {};
-      return (d.name || '?') + ' $' + (d.price_money ? (d.price_money.amount / 100).toFixed(2) : '—');
-    });
-    log.push(name + '  →  ' + vars.join(' | '));
-  });
-  Logger.log(log.join('\n') || '(no matches)');
-}
-
 // ─── NOTION SYNC ──────────────────────────────────────────────────────────────
 
 // Old name — kept so existing triggers and habits still work.
@@ -734,13 +717,4 @@ function sweetsNotion_(method, path, key, body) {
     payload: body ? JSON.stringify(body) : undefined,
   });
   return JSON.parse(res.getContentText());
-}
-
-// One-shot convenience: build the tab (if needed), scan, push to Notion.
-function runSweetsSetupAndSync() {
-  setupSweetsSheet();
-  var log = [];
-  scanSweetsInvoices_(log);
-  Logger.log(log.join('\n'));
-  Logger.log(syncSweetsToNotion());
 }

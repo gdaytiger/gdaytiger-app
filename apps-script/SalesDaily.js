@@ -108,36 +108,6 @@ function runSalesDailyBackfillStep() {
   }
 }
 
-// One-off after raising SD_ROLLING_DAYS: backfill from the oldest day already in the sheet back
-// to the new window (30 days per step, every 10 min — about an hour for 180 → 400 days). The days
-// already held aren't fetched again. The block grows as it goes; Notion is written at the end.
-function extendSalesDailyHistory() {
-  var sheet = sdGetSheet_();
-  var last = sheet.getLastRow();
-  var oldest = null;
-  if (last >= 2) sheet.getRange(2, 1, last - 1, 1).getValues().forEach(function (v) {
-    var k = sdCellDate_(v[0]); if (k && (!oldest || k < oldest)) oldest = k;
-  });
-  var props = PropertiesService.getScriptProperties();
-  props.deleteProperty(SD_PK_BF_DONE);
-  if (oldest) props.setProperty(SD_PK_BF_END, oldest); else props.deleteProperty(SD_PK_BF_END);
-  sdDeleteTrigger_('runSalesDailyBackfillStep');
-  ScriptApp.newTrigger('runSalesDailyBackfillStep').timeBased().everyMinutes(10).create();
-  Logger.log('SalesDaily: extending back from %s to %s days — backfill runs every 10 min, then stops itself.', oldest || 'today', SD_ROLLING_DAYS);
-}
-
-// One-off after the me&u fix (orders left OPEN but paid): re-fetch the whole window from today
-// back, so every day includes me&u. 30 days per step every 10 min — about 2½ hours for 400 days.
-// Rows are overwritten in place (sdUpsertDailyRows_); Notion is written at the end.
-function refetchSalesDaily() {
-  var props = PropertiesService.getScriptProperties();
-  props.deleteProperty(SD_PK_BF_DONE);
-  props.deleteProperty(SD_PK_BF_END);          // start from today
-  sdDeleteTrigger_('runSalesDailyBackfillStep');
-  ScriptApp.newTrigger('runSalesDailyBackfillStep').timeBased().everyMinutes(10).create();
-  Logger.log('SalesDaily: re-fetching %s days (incl. paid open orders, e.g. me&u) — every 10 min, then stops itself.', SD_ROLLING_DAYS);
-}
-
 // Daily incremental — yesterday's totals + summary refresh.
 // Nightly at 12:30am — run by Scheduler.gs (not its own trigger).
 function runDailySalesUpdate() {

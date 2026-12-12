@@ -45,7 +45,7 @@ function apFoodKeyToCell_() {
 const AP_COFFEE_KEY_TO_CELL = {
   coffee_beans:'B5', chocolate:'B6', chai:'B7', fbomb:'B8', decaf_beans:'B9', matcha:'B10',
   sungold_jersey_fc:'D5', sungold_lowfat:'D6', happy_soy:'D7', alt_dairy_oat:'D8', alt_dairy_almond:'D9',
-  bundaberg_raw_sugar:'F5', coffee_honey:'F6',   // F6 = honey for matcha (mirrors FOOD R14, see HoneySwitch.gs)
+  bundaberg_raw_sugar:'F5', coffee_honey:'F6',   // F6 = honey for matcha (mirrors FOOD R14 — FHON3 3kg tub since 27 Nov 2026)
   cup_small_6oz:'H5', cup_large_12oz:'H6', lid_hot:'H7', cup_detpak_16oz:'H8', lid_sipper:'H9', straw:'H10',
 };
 

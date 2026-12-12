@@ -11,7 +11,7 @@ import type { MorningSnapshot } from './morning';
 // was written under Monday's DO THE BANKING task.
 //
 // Writers: this file (Monday, from the push + dashboard) and Apps Script
-// MorningBrief.js (nightly upsert + one-off backfillCashLedger for the year).
+// MorningBrief.js (nightly upsert).
 // Both merge by week — neither overwrites the other's weeks wholesale.
 
 export type CashLedgerWeek = { square: number; counted: number; variance: number; n: number; days: [string, number][] };

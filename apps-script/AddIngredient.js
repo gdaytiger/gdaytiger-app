@@ -18,35 +18,6 @@
 var CUSTOM_INGREDIENTS_TAB = 'CustomIngredients';
 var INVOICE_CACHE_TAB      = 'InvoiceTextCache';   // in the FOOD spreadsheet
 
-// ── READ-ONLY DIAGNOSTIC ─────────────────────────────────────────────────────
-// Dumps the top of the FOOD and COFFEE sheets so we can see exactly which column
-// each category lives in before writing custom ingredients into them. Run from
-// the editor, then paste the execution log. Changes nothing.
-function dumpCostingsLayout() {
-  function colLetter(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
-  var out = [];
-  [['FOOD', SS_FOOD, SHEET_FOOD], ['COFFEE', SS_COFFEE, SHEET_COFFEE]].forEach(function (s) {
-    out.push('=== ' + s[0] + ' SHEET ===');
-    var sheet;
-    try { sheet = SpreadsheetApp.openById(s[1]).getSheetByName(s[2]); } catch (e) { out.push('  open error: ' + e.message); return; }
-    if (!sheet) { out.push('  (sheet "' + s[2] + '" not found)'); return; }
-    var rows = Math.min(7, sheet.getLastRow());
-    var cols = Math.min(22, sheet.getLastColumn());
-    var vals = sheet.getRange(1, 1, rows, cols).getValues();
-    for (var r = 0; r < vals.length; r++) {
-      var cells = [];
-      for (var c = 0; c < vals[r].length; c++) {
-        var v = vals[r][c];
-        if (v !== '' && v !== null) cells.push(colLetter(c + 1) + (r + 1) + '="' + String(v).slice(0, 28) + '"');
-      }
-      if (cells.length) out.push('  ' + cells.join('  '));
-    }
-  });
-  var text = out.join('\n');
-  Logger.log(text);
-  return text;
-}
-
 // Supplier folders to index/search. Built at call time (not top level) so the
 // FOLDER_* globals from ScanSuppliers.js are guaranteed initialised.
 function igSupplierFolders_() {

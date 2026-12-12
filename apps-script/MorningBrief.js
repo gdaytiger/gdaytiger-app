@@ -144,38 +144,6 @@ function mbLedgerSave_(ledger) {
   mbWriteBlock_(MB_LEDGER_TYPE, { type: MB_LEDGER_TYPE, updated: new Date().toISOString(), weeks: weeks });
 }
 
-// ONE-OFF: fill the ledger for every completed week of the current calendar
-// year from the Drive cash-up sheets + Square. Resumable — skips weeks already
-// in the ledger and stops at ~5 min; just run it again until it logs DONE.
-function backfillCashLedger() {
-  var t0 = Date.now();
-  var ledger = mbReadBlock_(MB_LEDGER_TYPE) || { weeks: {} };
-  ledger.weeks = ledger.weeks || {};
-  var today = new Date(); today.setHours(0, 0, 0, 0);
-  var jan1 = new Date(today.getFullYear(), 0, 1);
-  var monday = sdAddDays_(jan1, -((jan1.getDay() + 6) % 7));
-  var thisMonday = sdAddDays_(today, -((today.getDay() + 6) % 7));
-  var added = 0, noSheet = [], timedOut = false;
-  for (var m = monday; m < thisMonday; m = sdAddDays_(m, 7)) {
-    var key = sdDateKey_(m);
-    if (ledger.weeks[key]) continue;
-    if (Date.now() - t0 > 5 * 60 * 1000) { timedOut = true; break; }
-    var ss = mbFindCashupSheet_(m);
-    if (!ss) { noSheet.push(key); continue; }
-    var days = [];
-    for (var i = 0; i < 7; i++) {
-      var d = sdAddDays_(m, i);
-      var counted = mbCountedCash_(ss, MB_DAY_TABS[d.getDay()]);
-      days.push({ date: sdDateKey_(d), square: counted == null ? 0 : mbDayTotals_(d, sdAddDays_(d, 1)).cash, counted: counted });
-    }
-    mbLedgerPut_(ledger, key, days);
-    if (ledger.weeks[key]) added++;
-  }
-  mbLedgerSave_(ledger);
-  if (noSheet.length) Logger.log('No cash-up sheet found for w/c: ' + noSheet.join(', '));
-  Logger.log(timedOut ? ('Added ' + added + ' weeks — out of time, RUN AGAIN to continue.') : ('DONE — added ' + added + ' weeks.'));
-}
-
 function printCashLedger() {
   var l = mbReadBlock_(MB_LEDGER_TYPE);
   if (!l) { Logger.log('No cash_ledger block yet.'); return; }
