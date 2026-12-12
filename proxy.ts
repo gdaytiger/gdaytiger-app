@@ -35,6 +35,11 @@ export function proxy(request: NextRequest) {
   if (pathname === '/api/email-scan' && request.method === 'POST') {
     return NextResponse.next();
   }
+  // Apps Script → Daily To Do (photo nudge, cup reorder) — no cookie; the route checks
+  // Bearer CRON_SECRET or x-gbp-secret itself.
+  if (pathname === '/api/script-task' && request.method === 'POST') {
+    return NextResponse.next();
+  }
   // Google Calendar sync (Apps Script) — no cookie; the route checks Bearer CRON_SECRET itself.
   if (pathname === '/api/calendar' && request.method === 'POST') {
     return NextResponse.next();

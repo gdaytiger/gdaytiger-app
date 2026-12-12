@@ -15,17 +15,13 @@
 //  The task links to TIGER OS ?open=google and is removed once a photo goes up.
 //  Dec 2026: while it's still open, each morning it moves to that day's page with
 //  today's date, so it sits in today's To Do until a photo goes up.
+//  13 Dec 2026: the task goes through TIGER OS (/api/script-task). The Daily To Do moved
+//  to Supabase, so a task written straight onto the Notion day pages never showed.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 var GBP_POOL_FOLDER_ID = '1CW2Vx-JY-PT9QE967icU23iGIjMCFidY';
 var GBP_NUDGE_TEXT = 'Add photos to Google';
 var GBP_NUDGE_DAYS = 7;
-var GBP_DAY_PAGES = {
-  0: '3403c99c0e8581fa80d7ef629e63aa9c', 1: '3403c99c0e858139bd34e9f3873dc7ef',
-  2: '3403c99c0e858133bb31f63559b18716', 3: '3403c99c0e85814fab17e09b32693999',
-  4: '3403c99c0e8581a39fd1e3587887a1e0', 5: '3403c99c0e858192bfa7d94c8189fe3c',
-  6: '3403c99c0e8581b3a01dc82031df8f09'
-};
 
 function gbpPoolState_() {
   var s = gbpReadOsBlock_('google_photo_pool') || {};
@@ -35,6 +31,7 @@ function gbpPoolState_() {
     lastUploadAt: s.lastUploadAt || null,
     nudgeBlockId: s.nudgeBlockId || null,
     nudgeAt: s.nudgeAt || null,
+    nudgeStore: s.nudgeStore || null,   // 'app' = made via /api/script-task; else an old Notion block
     poolSize: s.poolSize || 0,
     sets: s.sets || [],
     updated: s.updated || null
@@ -184,7 +181,7 @@ function gbpLastProfilePhotoAt_(s) {
 
 function gbpPhotoNudge() {
   var s = gbpPoolState_();
-  gbpUnpinNudge_(s);
+  gbpDropNotionNudge_(s);
   var last = gbpLastProfilePhotoAt_(s);
   var days = last ? (Date.now() - new Date(last).getTime()) / 86400000 : 999;
 
@@ -194,29 +191,54 @@ function gbpPhotoNudge() {
     gbpSavePoolState_(s);
     return;
   }
-  if (days < GBP_NUDGE_DAYS) return;
+  if (days < GBP_NUDGE_DAYS) { Logger.log("Last profile photo " + Math.floor(days) + " day(s) ago — no nudge needed yet."); return; }
 
-  var page = GBP_DAY_PAGES[Number(Utilities.formatDate(new Date(), 'Australia/Melbourne', 'u')) % 7];
   var today = Utilities.formatDate(new Date(), 'Australia/Melbourne', 'yyyy-MM-dd');
   // One at a time: an open task already added today stays put; one from an earlier
   // day moves to today's page (deleted there, re-added here with today's date).
-  if (s.nudgeBlockId && gbpNotionBlockAlive_(s.nudgeBlockId)) {
+  if (s.nudgeBlockId && gbpTaskAlive_(s.nudgeBlockId)) {
     var addedOn = s.nudgeAt ? Utilities.formatDate(new Date(s.nudgeAt), 'Australia/Melbourne', 'yyyy-MM-dd') : '';
     if (addedOn === today) return;
     gbpClearNudge_(s);
   }
-  var id = gbpAddTaskUnderHeading_(page, 'ADMIN', '[' + today + '] ' + GBP_NUDGE_TEXT);
-  if (id) { s.nudgeBlockId = id; s.nudgeAt = new Date().toISOString(); gbpSavePoolState_(s); }
+  var r = gbpScriptTask_({ action: 'add', date: today, text: GBP_NUDGE_TEXT, category: 'ADMIN' });
+  if (r.id) { s.nudgeBlockId = r.id; s.nudgeAt = new Date().toISOString(); s.nudgeStore = 'app'; }
+  gbpSavePoolState_(s);
+  Logger.log(r.id ? 'Photo nudge added to today\'s To Do (last photo ' + Math.floor(days) + ' days ago).' : 'Photo nudge NOT added: ' + JSON.stringify(r));
 }
 
 function gbpClearNudge_(s) {
   if (!s.nudgeBlockId) return;
-  try { gbpNotion_('blocks/' + s.nudgeBlockId, 'delete'); } catch (e) { /* already gone */ }
-  s.nudgeBlockId = null; s.nudgeAt = null;
+  try {
+    if (s.nudgeStore === 'app') gbpScriptTask_({ action: 'delete', id: s.nudgeBlockId });
+    else gbpNotion_('blocks/' + s.nudgeBlockId, 'delete');
+  } catch (e) { /* already gone */ }
+  s.nudgeBlockId = null; s.nudgeAt = null; s.nudgeStore = null;
 }
 
-function gbpNotionBlockAlive_(id) {
-  try { var b = gbpNotion_('blocks/' + id, 'get'); return !(b.archived || b.in_trash); } catch (e) { return false; }
+// A nudge made before 13 Dec 2026 lives only on a Notion day page the app no longer
+// reads — delete it so a visible one gets added in its place.
+function gbpDropNotionNudge_(s) {
+  if (!s.nudgeBlockId || s.nudgeStore === 'app') return;
+  try { gbpNotion_('blocks/' + s.nudgeBlockId, 'delete'); } catch (e) { /* already gone */ }
+  s.nudgeBlockId = null; s.nudgeAt = null;
+  gbpSavePoolState_(s);
+}
+
+function gbpTaskAlive_(id) {
+  try { return !!gbpScriptTask_({ action: 'alive', id: id }).alive; } catch (e) { return false; }
+}
+
+// Daily To Do via TIGER OS — works whichever task backend the app is on.
+function gbpScriptTask_(payload) {
+  var res = UrlFetchApp.fetch(GBP_TIGEROS_URL + '/api/script-task', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-gbp-secret': gbpProp_('GBP_SECRET') }, payload: JSON.stringify(payload)
+  });
+  var j = {};
+  try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
+  if (res.getResponseCode() >= 400) throw new Error('script-task ' + res.getResponseCode() + ': ' + (j.error || res.getContentText().slice(0, 200)));
+  return j;
 }
 
 function gbpNotion_(path, method, body) {
@@ -230,46 +252,3 @@ function gbpNotion_(path, method, body) {
   return JSON.parse(res.getContentText() || '{}');
 }
 
-// Same placement as /api/add-task: after the last task under the category heading.
-function gbpAddTaskUnderHeading_(pageId, heading, text) {
-  var kids = gbpNotion_('blocks/' + pageId + '/children?page_size=100').results || [];
-  var isHead = function (b) { return /^heading_/.test(b.type); };
-  var plain = function (b) { return ((b[b.type] && b[b.type].rich_text) || []).map(function (t) { return t.plain_text; }).join('').trim(); };
-  var block = { object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: [{ type: 'text', text: { content: text } }] } };
-  var hi = -1;
-  for (var i = 0; i < kids.length; i++) if (isHead(kids[i]) && plain(kids[i]).toUpperCase() === heading) { hi = i; break; }
-  var body = { children: [block] };
-  if (hi >= 0) {
-    var after = kids[hi].id;
-    for (var k = hi + 1; k < kids.length && !isHead(kids[k]); k++) after = kids[k].id;
-    body.after = after;
-  } else {
-    // No such heading on this day's page — add it at the bottom with the task under it.
-    body.children = [{ object: 'block', type: 'heading_2', heading_2: { rich_text: [{ type: 'text', text: { content: heading } }] } }, block];
-  }
-  var r = gbpNotion_('blocks/' + pageId + '/children', 'patch', body);
-  var made = (r.results || []).filter(function (x) { return x.type === 'bulleted_list_item'; })[0];
-  return made ? made.id : null;
-}
-
-// Clean up an old-style nudge: a pinned "[STICKY] …" task, or a dated task that
-// ended up on a different weekday's page (TigerOS only shows a dated task on its
-// own day's page). Either way it's removed, and the normal flow below adds a
-// fresh dated task on today's page.
-function gbpUnpinNudge_(s) {
-  if (!s.nudgeBlockId) return;
-  try {
-    var b = gbpNotion_('blocks/' + s.nudgeBlockId, 'get');
-    if (b.archived || b.in_trash || !b.bulleted_list_item) return;
-    var text = (b.bulleted_list_item.rich_text || []).map(function (t) { return t.plain_text; }).join('');
-    var parent = String((b.parent && b.parent.page_id) || '').replace(/-/g, '');
-    var todayPage = GBP_DAY_PAGES[Number(Utilities.formatDate(new Date(), 'Australia/Melbourne', 'u')) % 7];
-    var today = Utilities.formatDate(new Date(), 'Australia/Melbourne', 'yyyy-MM-dd');
-    var pinned = /^\[STICKY/.test(text);
-    var wrongPage = text.indexOf('[' + today + ']') === 0 && parent && parent !== todayPage;
-    if (!pinned && !wrongPage) return;
-    gbpNotion_('blocks/' + s.nudgeBlockId, 'delete');
-    s.nudgeBlockId = null; s.nudgeAt = null;
-    gbpSavePoolState_(s);
-  } catch (e) { Logger.log('unpin nudge: ' + e); }
-}
