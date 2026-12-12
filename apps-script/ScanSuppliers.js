@@ -215,7 +215,7 @@ const WOOLWORTHS_MAP = [
 const DENCH_MAP = [
   { match: ['BHW1600', 'HOUSE WHITE', 'BHW1600TK'], cell: 'B5', note: 'Dench House White 1600 Thick /loaf' },
   { match: ['CIABATTA', 'CANDIED'],                 cell: 'B6', note: 'Dench Candied Ciabatta /unit' },
-  { match: ['CROISSANT', 'NOISETTE', 'CRSS'],       cell: 'B8', note: 'Dench Noisette Croissant /unit' },
+  // Croissants come straight from Noisette now (SIMPLE_DRIVE_SUPPLIERS → B8), not via Dench.
 ];
 
 const ABICOR_MAP = [
@@ -312,9 +312,14 @@ function scannerMapEntriesFor_(supplierName, type) {
 // Static map + widget rows. 'replace' rows go FIRST so the new SKU wins its cell
 // (the scanners take the first match per cell) even if the old SKU is on the same
 // invoice; 'add' rows go after the static map as before.
+// A 'replace' row also switches OFF the built-in rule(s) for its cell — otherwise an
+// old SKU still on an invoice (or a re-read one) writes the cell back: butter N5 went
+// $24.71 → $24.50 → $26.08 → $24.71 in one scan (Western Star vs Devondale DSB1, Dec 2026).
 function withScannerMap_(staticMap, supplierName, type) {
   const extra = scannerMapEntriesFor_(supplierName, type);
-  return extra.filter(e => e.mode === 'replace').concat(staticMap, extra.filter(e => e.mode !== 'replace'));
+  const replaced = extra.filter(e => e.mode === 'replace');
+  const taken = {}; replaced.forEach(e => { taken[e.cell] = true; });
+  return replaced.concat(staticMap.filter(m => !taken[m.cell]), extra.filter(e => e.mode !== 'replace'));
 }
 
 // ─── NEWER SUPPLIERS (Drive, label-search via updateSheetPrice_) ──────────────
@@ -331,7 +336,9 @@ const SIMPLE_DRIVE_SUPPLIERS = [
   {
     name: 'Noisette', filter: /Invoice/i,
     items: [{
-      label: 'Noisette Croissant (unit)', sheetSearch: 'NOISETTE CROISSANT',
+      // FOOD B8 "Croissant (Noisette)". Was sheetSearch 'NOISETTE CROISSANT', a label the
+      // sheet doesn't have, so it logged "not found" every hour and never priced (Dec 2026).
+      label: 'Noisette Croissant (unit)', foodCell: 'B8',
       extract: text => { const m = text.match(/\d+\s+Croissant[\s\S]*?(\d+\.\d{2})/i); return m ? parseFloat(m[1]) : null; }
     }]
   },
@@ -608,7 +615,10 @@ function scanSimpleDriveSuppliers_(cutoff, log) {
       for (const item of supplier.items) {
         const price = item.extract(text);
         if (!isValidPrice_(price)) { log.push(`  [${item.label}] no match in ${pdf.getName()}`); continue; }
-        if (updateSheetPrice_(item.sheetSearch, price, item.label, log)) updates++;
+        if (item.foodCell) {
+          const food = SpreadsheetApp.openById(SS_FOOD).getSheetByName(SHEET_FOOD);
+          if (updateIfChanged(food, item.foodCell, price, item.label, log)) updates++;
+        } else if (updateSheetPrice_(item.sheetSearch, price, item.label, log)) updates++;
       }
     }
   }
@@ -814,8 +824,8 @@ function scanPfdFromGmail_(cutoff, log) {
     }, log);
   }
 
-  if (Object.keys(needed).length > 0)
-    log.push('  WARN: prices not found for cells: ' + Object.keys(needed).join(', '));
+  // (No "prices not found" line: a PFD order without sauerkraut is normal. A price that
+  // goes stale shows in the Suppliers widget instead.)
 
   return updates;
 }
