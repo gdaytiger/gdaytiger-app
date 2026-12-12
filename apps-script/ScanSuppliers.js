@@ -449,7 +449,9 @@ function scanFoodSuppliers(cutoffOverride) {
     files.forEach(f => {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parse5WaysLines(text);
-      ihNoteRead_('5Ways', f.getName(), items.length);
+      // An invoice of only $0 lines (a freebie, e.g. the XMAS HAMPER) isn't a layout change.
+      if (items.length || !items.freeLines) ihNoteRead_('5Ways', f.getName(), items.length);
+      else log.push('  ' + f.getName() + ': only $0 line(s) — nothing to price');
       const seen  = {};
       items.forEach(item => {
         fiveWaysEffective.forEach(map => {
@@ -1157,8 +1159,9 @@ function parse5WaysLines(text) {
     .filter(function (l) { return l && !SIZE_RE.test(l) && !JUNK_RE.test(l) && !SKIP[l.toUpperCase()]; });
   const useNames = names.length === icLines.length;
 
+  items.freeLines = 0;   // $0 lines (e.g. the Dec 2026 XMAS HAMPER freebie) — not priced
   for (let i = 0; i < icLines.length; i++) {
-    const price = prLines[i] || 0; if (price <= 0) continue;
+    const price = prLines[i] || 0; if (price <= 0) { items.freeLines++; continue; }
     // qty: the n quantity lines ("1.00 TIN", "2.29 KG") sit straight after the n
     // type codes, in the same order as the item codes. Used by FryerOil.js.
     const qm  = /^(\d+(?:\.\d+)?)\s/.exec(lines[tcStart + n + i] || '');
