@@ -187,9 +187,16 @@ var MR_EXTRA_MAP = (function () {
   entries.push({ squareItem: '1 KG GG', modifiers: [],
     recipes: ['GOLDEN GATE (1KG)'] });
 
-  // Old 'SMALL CAFFE LATTE' button (~13/wk) — a small white, costed like Flat White/Latte.
+  // me&u (online ordering) coffee items — always takeaway (Jonathan, Dec 2026).
+  // 'SMALL CAFFE LATTE' ~13/wk; the LARGE ones are the same menu's large buttons.
+  // LARGE MOCHA / LARGE FILTER COFFEE have no costing yet, so they stay unmatched.
   entries.push({ squareItem: 'SMALL CAFFE LATTE', modifiers: [],
-    recipes: ['DINE IN FC MILK COFFEE', 'TAKEAWAY FC MILK COFFEE'] });
+    recipes: ['TAKEAWAY FC MILK COFFEE'] });
+  ['LARGE CAFFE LATTE', 'LARGE CAPPUCCINO', 'LARGE FLAT WHITE'].forEach(function (item) {
+    entries.push({ squareItem: item, modifiers: [], recipes: ['TAKEAWAY FC MILK COFFEE (LARGE)'] });
+  });
+  entries.push({ squareItem: 'LARGE LONG BLACK', modifiers: [],
+    recipes: ['TAKEAWAY BLACK COFFEE (LARGE)'] });
 
   // Mocha + matcha — ring as modifiers on the white-coffee items (76/wk and
   // 86/wk observed). If no matching costing exists yet they surface in
