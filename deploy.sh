@@ -30,7 +30,12 @@ git checkout "$CURRENT"
 # file, which removes the stale ones — then put the file back and push again.
 # Run from inside the project folder; sets OUT like a plain `clasp push -f`.
 clasp_push_() {
-  OUT=$(clasp push -f 2>&1)
+  OUT=$(clasp push -f 2>&1) || true     # don't let set -e swallow the error text
+  if echo "$OUT" | grep -qE "invalid_grant|invalid_rapt"; then
+    echo "✗ Google login for clasp has expired — run: npx clasp login   (then ./deploy.sh again)"
+    echo "  Vercel has already deployed; only the Apps Script push is missing."
+    exit 1
+  fi
   echo "$OUT" | grep -qi "already up to date" || return 0
   local tmp sid extra first
   tmp=$(mktemp -d)
