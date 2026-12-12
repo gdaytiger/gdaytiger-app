@@ -23,6 +23,34 @@ git checkout "$CURRENT"
 #   npm i -g @google/clasp && clasp login           # token saved to ~/.clasprc.json
 #   then create apps-script/.clasp.json with your scriptId.
 # `clasp login` is global, so this works from ANY terminal/window on this Mac.
+# clasp only compares the files that exist locally, so a push whose only change is a
+# DELETED file reports "already up to date" and the old file stays live (found Dec 2026).
+# When that happens, compare against the live project; if it still has a file we've
+# deleted, nudge one local file for a moment so clasp pushes — a push replaces every
+# file, which removes the stale ones — then put the file back and push again.
+# Run from inside the project folder; sets OUT like a plain `clasp push -f`.
+clasp_push_() {
+  OUT=$(clasp push -f 2>&1)
+  echo "$OUT" | grep -qi "already up to date" || return 0
+  local tmp sid extra first
+  tmp=$(mktemp -d)
+  sid=$(node -e 'console.log(require(process.argv[1]).scriptId)' "$PWD/.clasp.json")
+  ( cd "$tmp" && clasp clone "$sid" >/dev/null 2>&1 ) || { rm -rf "$tmp"; return 0; }
+  extra=$(comm -13 <(ls *.js *.gs *.html 2>/dev/null | sed 's/\.[^.]*$//' | sort -u) \
+                   <(cd "$tmp" && ls *.js *.gs *.html 2>/dev/null | sed 's/\.[^.]*$//' | sort -u))
+  rm -rf "$tmp"
+  [ -z "$extra" ] && return 0
+  echo "→ Live project still has deleted file(s): $(echo $extra) — removing"
+  first=$(ls *.js | head -1)
+  cp "$first" "$first.deploy-bak"
+  printf '\n' >> "$first"
+  clasp push -f >/dev/null 2>&1 || true
+  mv "$first.deploy-bak" "$first"
+  OUT=$(clasp push -f 2>&1)
+  echo "$OUT" | grep -qi "already up to date" && OUT="Pushed (removed: $(echo $extra))"
+  return 0
+}
+
 MAIN_DEPLOYMENT_ID="AKfycbzcDQi5Yz15Ma3GWb5F8MuOhewTkXa4prHjut98kTZmW8gUnsTR2OwZeCHqWXuKUJ3NOQ"
 if command -v clasp >/dev/null 2>&1 && [ -f apps-script/.clasp.json ]; then
   echo "→ Pushing Apps Script (clasp)..."
@@ -30,7 +58,7 @@ if command -v clasp >/dev/null 2>&1 && [ -f apps-script/.clasp.json ]; then
   # versioned deployment, so a push alone doesn't reach it — move it to the new version too.
   # Only when the push changed something (Apps Script caps a project at 200 versions).
   ( cd apps-script
-    OUT=$(clasp push -f 2>&1); echo "$OUT"
+    clasp_push_; echo "$OUT"
     if echo "$OUT" | grep -qi "already up to date"; then
       echo "✓ Apps Script unchanged — web app left as is."
     else
@@ -49,7 +77,7 @@ if command -v clasp >/dev/null 2>&1 && [ -f apps-script-gbp/.clasp.json ]; then
   echo "→ Pushing GBP Apps Script (clasp)..."
   # Only publish a new version when the push changed something — Apps Script caps a project at 200 versions.
   ( cd apps-script-gbp
-    OUT=$(clasp push -f 2>&1); echo "$OUT"
+    clasp_push_; echo "$OUT"
     if echo "$OUT" | grep -qi "already up to date"; then
       echo "✓ GBP Apps Script unchanged — web app left as is."
     else
