@@ -537,6 +537,7 @@ function scanFoodSuppliers(cutoffOverride) {
       const text  = extractPdfText(f.getId()); if (!text) return;
       const items = parseDenchLines(text);
       ihNoteRead_('Dench', f.getName(), items.length);
+      if (!items.length) log.push('  0 lines read from ' + f.getName() + ' — text starts: ' + text.replace(/\s+/g, ' ').slice(0, 400));
       items.forEach(item => {
         denchEffective.forEach(map => {
           if (seen[map.cell]) return;
@@ -1231,6 +1232,26 @@ function parseDenchLines(text) {
     const perUnit = r2(amount / qty); if (perUnit <= 0) return;
     items.push({ itemCode: code, description: desc, unitPrice: perUnit });
   });
+  if (items.length) return items;
+
+  // Fallback (Dec 2026): the Doc conversion can put each table cell on its own line,
+  // so no single line holds a whole row. Read the text as one stream instead (the
+  // way the sweets scanner reads these same Xero invoices):
+  //   <CODE> <description> <qty> <unit> [<disc%>] [<tax: 0% / 10% / GST Free / GST>] <amount>
+  let flat = text.replace(/\s+/g, ' ');
+  // Start after the table header ('… Quantity … Amount') so row 1 doesn't swallow the address block.
+  const hq = flat.search(/\bQuantity\b/i);
+  if (hq >= 0) { const ha = flat.slice(hq).search(/\bAmount\b/i); if (ha >= 0) flat = flat.slice(hq + ha + 6); }
+  const rowRe = /(?:^|\s)([A-Z][A-Za-z0-9]{2,15})\s+([A-Za-z][^$]{1,60}?)\s(\d+(?:\.\d+)?)\s\$?(\d[\d,]*\.\d{2})\s(?:(?:\d+(?:\.\d+)?%|GST Free|NO GST|GST)\s)*\$?(\d[\d,]*\.\d{2})(?=\s|$)/g;
+  let m;
+  while ((m = rowRe.exec(flat)) !== null) {
+    const code = m[1], desc = m[2].trim(), qty = parseFloat(m[3]);
+    const unit = parseFloat(m[4].replace(/,/g, '')), amount = parseFloat(m[5].replace(/,/g, ''));
+    if (code === 'DEL' || !(qty > 0) || !(amount > 0) || !(unit > 0)) continue;
+    const perUnit = r2(amount / qty);
+    if (Math.abs(perUnit - unit) / unit > 0.25) continue;   // misparse guard (discount is ~3.5%)
+    items.push({ itemCode: code, description: desc, unitPrice: perUnit });
+  }
   return items;
 }
 

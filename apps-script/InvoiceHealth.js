@@ -139,7 +139,12 @@ function ihCollectWarnings_() {
     }
   });
 
-  var skips = ihFreshSkips_(JSON.parse(props.getProperty('ih.skips') || '[]'));
+  // Old invoices back-filled into Drive (name dated 45+ days ago) aren't a layout change.
+  var oldFloor = Utilities.formatDate(new Date(Date.now() - 45 * 86400000), 'Australia/Melbourne', 'yyyy-MM-dd');
+  var skips = ihFreshSkips_(JSON.parse(props.getProperty('ih.skips') || '[]')).filter(function (s) {
+    var d = (String(s.f || '').match(/^(\d{4}-\d{2}-\d{2})/) || [])[1];
+    return !(s.kind === 'skippedFile' && d && d < oldFloor);
+  });
   var groups = {};
   skips.forEach(function (s) {
     var g = groups[s.supplier + '|' + s.kind] || (groups[s.supplier + '|' + s.kind] = { supplier: s.supplier, kind: s.kind, since: s.at, files: [] });
