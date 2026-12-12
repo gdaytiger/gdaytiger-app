@@ -181,6 +181,16 @@ var MR_EXTRA_MAP = (function () {
   entries.push({ squareItem: 'Iced Filter', modifiers: [],
     recipes: ['TAKEAWAY ICED FILTER'] });
 
+  // Retail 1kg Golden Gate rings as '1 KG GG' (~$500/wk). The OTHER tab's Square-name
+  // column only drives the price sync, not this review, and the name never fuzzy-matches
+  // 'GOLDEN GATE (1KG)'. Beans are bought-in, so this counts the sale without flagging it.
+  entries.push({ squareItem: '1 KG GG', modifiers: [],
+    recipes: ['GOLDEN GATE (1KG)'] });
+
+  // Old 'SMALL CAFFE LATTE' button (~13/wk) — a small white, costed like Flat White/Latte.
+  entries.push({ squareItem: 'SMALL CAFFE LATTE', modifiers: [],
+    recipes: ['DINE IN FC MILK COFFEE', 'TAKEAWAY FC MILK COFFEE'] });
+
   // Mocha + matcha — ring as modifiers on the white-coffee items (76/wk and
   // 86/wk observed). If no matching costing exists yet they surface in
   // `unmatched` rather than blending into plain white coffee.
