@@ -121,7 +121,10 @@ var SWEETS_SUPPLIERS = [
   { name: 'Seven Seeds',    folderId: '1vUmERqIJC09Roy1GaymUbP0xuPmui0Ok', filter: /Invoice INV/i },
   { name: '5Ways',          folderId: '1nD4Mp3Un5Ixai9nP1-t3UuiRUeNQ67D4', filter: /TAX INVOICE/i, byItemCode: true },
   // Coke slabs off Woolworths eReceipts — price per can.
-  { name: 'Woolworths',     folderId: '1uy3U9JoIhHsl2Rjp_XBn8qS4Bj06yl-V', filter: /eReceipt/i, perCan: true },
+  // 120 days, not 45: Coke is bought every month or two, and one flavour can go a while
+  // between buys (regular Coke: Aug/Sep 2026). The row's LAST INVOICE guard stops an
+  // older receipt overwriting a newer price.
+  { name: 'Woolworths',     folderId: '1uy3U9JoIhHsl2Rjp_XBn8qS4Bj06yl-V', filter: /eReceipt/i, perCan: true, days: 120 },
   // Yumbo bills by Xero email (PDF attached), not Drive.
   { name: 'Yumbo',          gmail: 'from:post.xero.com subject:Yumbo subject:Invoice has:attachment', filter: /Invoice/i },
 ];
@@ -348,7 +351,9 @@ function scanSweetsInvoices_(log) {
     } catch (e) { log.push('[Sweets/' + sup.name + '] folder error: ' + e.message); return; }
     if (!folder) { log.push('[Sweets/' + sup.name + '] folder not found'); return; }
 
-    var pdfs = getRecentPDFs_(folder, cutoff)
+    var supCutoff = sup.days ? new Date(Date.now() - sup.days * 86400000) : cutoff;
+    var supCutoffStr = Utilities.formatDate(supCutoff, 'Australia/Melbourne', 'yyyy-MM-dd');
+    var pdfs = getRecentPDFs_(folder, supCutoff)
       .filter(function (f) { return !seen[f.getId()] && sup.filter.test(f.getName()); })
       .sort(function (a, b) { return a.getName() < b.getName() ? -1 : 1; });   // names start YYYY-MM-DD
     if (!pdfs.length) { log.push('[Sweets/' + sup.name + '] no new invoices'); return; }
@@ -359,7 +364,7 @@ function scanSweetsInvoices_(log) {
       // Go by the INVOICE date in the file name, not when the PDF landed in Drive —
       // old invoices back-filled into Drive (e.g. the GST report, Nov 2026) must not
       // overwrite current prices.
-      if (invDate && invDate < cutoffStr) {
+      if (invDate && invDate < supCutoffStr) {
         log.push('[Sweets/' + sup.name + '] skipped old invoice ' + pdf.getName());
         return;
       }
@@ -373,7 +378,15 @@ function scanSweetsInvoices_(log) {
         var unit = sup.byItemCode ? sweets5WaysPrice_(text, r.match)
                  : sup.perCan ? sweetsCanPrice_(flat, r.match)
                  : sweetsExtractUnitPrice_(flat, r.match);
-        if (unit === null) return;
+        if (unit === null) {
+          // The product is on this invoice but no price came out — show the text so the
+          // parser can be fixed (e.g. Woolworths printing "30 x 375mL" differently).
+          var mi = -1;
+          try { mi = flat.search(new RegExp(r.match, 'i')); } catch (e) {}
+          if (mi >= 0) log.push('[Sweets/' + sup.name + '] ⚠ ' + r.name + ' is on ' + pdf.getName() +
+            ' but no price read: "' + flat.slice(Math.max(0, mi - 20), mi + 90) + '"');
+          return;
+        }
         var old = r.pack;
         if (old && Math.abs(unit - old) / old > SWEETS_MAX_JUMP) {
           log.push('[Sweets] ⚠ ' + r.name + ' $' + old + ' → $' + unit + ' (>' + (SWEETS_MAX_JUMP * 100) +
