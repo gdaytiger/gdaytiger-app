@@ -1457,7 +1457,6 @@ function productMatchesIngredient(productName: string, ingredientKey: string): b
     eggplant:            { inc: ['CAPONATA'] },
     lemon:               { inc: ['CAPONATA', 'MUSHROOM'] },
     carrot:              { inc: [] },
-    cucumber:            { inc: [] },
     leni_peppers:        { inc: ['CAPONATA'] },
     // ── Sauces ────────────────────────────────────────────────────────────────
     dijon_mustard:       { inc: ['CHICKEN SCHNITTA'] },

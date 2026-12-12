@@ -59,7 +59,7 @@ const AP_INGREDIENT_LABELS = {
   tomato:'Tomato (kg)', sauerkraut:'Sauerkraut (tin)', pickles:'Pickles (each)', mushrooms_raw:'Mushrooms (box)',
   red_onion:'Red Onion (kg)', fennel:'Fennel (each)', red_chilli:'Red Chilli (kg)', jalapeno:'Jalapeno (kg)',
   parsley:'Parsley (bunch)', dill:'Dill (bunch)', bananas:'Bananas (box)', eggplant:'Eggplant (box)',
-  lemon:'Lemon (kg)', carrot:'Carrot (kg)', cucumber:'Cucumber (each)', leni_peppers:'Leni Peppers (tin)',
+  lemon:'Lemon (kg)', carrot:'Carrot (kg)', leni_peppers:'Leni Peppers (tin)',
   dijon_mustard:'Dijon Mustard (jar)', mayo:'Mayo (kg)', ketchup:'Ketchup (4L)',
   tuna_mix:'Tuna Mix (5.75kg)', caponata:'Caponata (9.35kg)', mushroom_mix:'Mushroom Mix (2.5kg)',
   schnittas:'Schnittas (unit)', basil_pesto:'Basil Pesto (g)', tiger_sauce:'Tiger Sauce (950g)', honey_mustard_mayo:'Honey Mustard Mayo (900g)',
@@ -87,7 +87,7 @@ const AP_INGREDIENT_PACK_SIZE = {
   ham:1, beef_pastrami:1, salami:1, tuna:1, chicken:1,            // kg or unit
   mozzarella:1, swiss_cheese:34, taleggio:1, american_cheese:1, parmesan_grated:1, parmesan_block:1,
   tomato:1, sauerkraut:1, pickles:1, mushrooms_raw:1, red_onion:1, fennel:1,
-  red_chilli:1, jalapeno:1, parsley:1, dill:1, bananas:1, eggplant:1, lemon:1, carrot:1, cucumber:1, leni_peppers:1,
+  red_chilli:1, jalapeno:1, parsley:1, dill:1, bananas:1, eggplant:1, lemon:1, carrot:1, leni_peppers:1,
   dijon_mustard:1, mayo:20, ketchup:1,
   tuna_mix:5.75, caponata:9.35, mushroom_mix:2.5, schnittas:1, basil_pesto:1, tiger_sauce:0.95, honey_mustard_mayo:0.9,
   butter:1.5, olive_oil:4, salt:25, pepper:1, eggs:180,           // eggs in dozens? 15 doz = 180

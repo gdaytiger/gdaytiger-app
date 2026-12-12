@@ -120,7 +120,6 @@ const FOOD_CELL_META = {
   R17: { min: 60, max: 100, refreshDays: 30, label: 'Fryer Oil Cottonseed /20L' }, // ~2 tins/month
   P5:  { min: 900, max: 2200, refreshDays: 450, label: 'Greaseproof printed /20,000 (WF Plastic, landed ex GST)' }, // ~yearly reprint
   H10: { min: 1,  max: 8,   refreshDays: 21, label: 'Fennel /each' },  // a whole-box price (~$50) must never land here
-  H19: { min: 0.3, max: 4,  refreshDays: 30, label: 'Cucumber /each' },
   J8:  { min: 6,  max: 15,  refreshDays: 90, label: 'Fermented Chilli 150g (Faire — The Broth Sisters)' }, // bulk-ordered (~36 jars), so long refresh window // never appears on a scanned invoice — maintained by hand in FOOD COSTINGS
   // Add ranges for other Food sheet cells incrementally as needed.
 };
@@ -191,7 +190,6 @@ const SCICLUNAS_MAP = [
   { match: ['Eggplant'],                           cell: 'H16', convert: p => p, note: 'Eggplant /box (7 kg)' },
   { match: ['Lemon', 'Lemons'],                    cell: 'H17', convert: p => p, note: 'Lemons /kg' },
   { match: ['Carrot', 'Carrots'],                  cell: 'H18', convert: p => p, note: 'Carrots /kg' },
-  { match: ['Cucumber'],                           cell: 'H19', convert: perEachFromBox_, note: 'Cucumber /each' },
   { match: ['Basil'],                              cell: 'H21', convert: p => p, note: 'Basil /bunch' },
   { match: ['Crushed Garlic', 'Garlic - Crushed', 'Garlic'], cell: 'H22', convert: p => p, note: 'Crushed Garlic /kg' },
   { match: ['Eggs', 'Egg Free Range'],             cell: 'N9',  convert: p => p, note: 'Eggs /box (15 doz)' },
@@ -1806,7 +1804,6 @@ const CELL_TO_INGREDIENT_KEY = {
   R17: 'fryer_oil',            // Fryer Oil Cottonseed 20L (5Ways SCO / OCO20)
   // Sheet-qualified keys, for cells used on BOTH sheets (H10 is straws on COFFEE, fennel on FOOD).
   'FOOD:H10': 'fennel',        // Fennel /each (Sciclunas)
-  'FOOD:H19': 'cucumber',      // Cucumber /each (Sciclunas)
 };
 
 // Ingredient key for a sheet's cell: the sheet-qualified entry first; the plain cell entry

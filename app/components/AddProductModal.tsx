@@ -14,7 +14,7 @@ const FOOD_KEYS = [
   'ham','beef_pastrami','salami','tuna','chicken',
   'mozzarella','swiss_cheese','taleggio','american_cheese','parmesan_grated','parmesan_block',
   'tomato','sauerkraut','pickles','mushrooms_raw','red_onion','fennel','red_chilli','jalapeno',
-  'parsley','dill','bananas','eggplant','lemon','carrot','cucumber','leni_peppers',
+  'parsley','dill','bananas','eggplant','lemon','carrot','leni_peppers',
   'dijon_mustard','mayo','ketchup',
   'tuna_mix','caponata','mushroom_mix','schnittas','basil_pesto','tiger_sauce','honey_mustard_mayo',
   'butter','olive_oil','salt','pepper','eggs',

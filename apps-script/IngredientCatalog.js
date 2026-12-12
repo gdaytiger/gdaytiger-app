@@ -40,7 +40,6 @@ const FOOD_INGREDIENTS = [
     { key: 'eggplant',           name: 'Eggplant (box)',                    col: 8,  row: 16, unit: 'box',       supplier: 'Sciclunas' },
     { key: 'lemon',              name: 'Lemon (kg)',                        col: 8,  row: 17, unit: 'kg',        supplier: 'Sciclunas' },
     { key: 'carrot',             name: 'Carrot (kg)',                       col: 8,  row: 18, unit: 'kg',        supplier: 'Sciclunas' },
-    { key: 'cucumber',           name: 'Cucumber (each)',                   col: 8,  row: 19, unit: 'each',      supplier: 'Sciclunas' },
     { key: 'leni_peppers',       name: 'Leni Peppers (tin)',                col: 8,  row: 20, unit: 'tin',       supplier: '5Ways' },
     // ── SAUCES ───────────────────────────────────────────────────────────────
     { key: 'dijon_mustard',      name: 'Dijon Mustard (2.5kg jar)',         col: 10, row: 5,  unit: '2.5kg jar', supplier: '5Ways' },
