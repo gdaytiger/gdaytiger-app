@@ -572,7 +572,7 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
 // One-line title that ellipsises at rest and, on mouse hover, slides across to show
 // the rest when it doesn't fit (CSS .task-marquee in globals.css). Titles that fit
 // never move; touch screens have no hover so they're unchanged.
-const MARQUEE_PX_PER_SEC = 45;
+const MARQUEE_PX_PER_SEC = 80;
 function HoverMarquee({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const [shift, setShift] = useState(0);
@@ -582,8 +582,9 @@ function HoverMarquee({ children, className, title }: { children: React.ReactNod
     const over = el.scrollWidth - el.clientWidth;
     if (over > 2) setShift(over + 4); // +4 so the last letter clears the edge
   };
-  // Slide time scales with how far it has to go (≥1.5s), plus the holds at each end.
-  const secs = Math.max(1.5, shift / MARQUEE_PX_PER_SEC) / 0.7;
+  // Steady ~80px/s (≥1s), and the move is 88% of each pass (holds are the rest) —
+  // a long title (~580px) takes ~8s, starting after ~0.5s.
+  const secs = Math.max(1, shift / MARQUEE_PX_PER_SEC) / 0.88;
   return (
     <div
       ref={outerRef}

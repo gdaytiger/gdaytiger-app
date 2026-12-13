@@ -132,15 +132,16 @@ body {
 
 /* Task title that doesn't fit its tile: on hover it slides left to show the rest,
    holds, slides back, repeats (HoverMarquee in page.tsx sets --marquee-shift and
-   the duration). Holds at each end so the start and end can be read. */
+   the duration). Starts moving almost straight away (6% hold), then a steady scroll;
+   with `alternate` the ends get a 12% pause so the start and end can be read. */
 @keyframes task-marquee {
-  0%, 15%   { transform: translateX(0); }
-  85%, 100% { transform: translateX(var(--marquee-shift, 0px)); }
+  0%, 6%    { transform: translateX(0); }
+  94%, 100% { transform: translateX(var(--marquee-shift, 0px)); }
 }
 .task-marquee {
   display: inline-block;
   animation-name: task-marquee;
-  animation-timing-function: ease-in-out;
+  animation-timing-function: linear;
   animation-iteration-count: infinite;
   animation-direction: alternate;
   will-change: transform;
