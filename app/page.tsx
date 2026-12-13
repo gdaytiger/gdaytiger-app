@@ -569,6 +569,40 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
   );
 }
 
+// One-line title that ellipsises at rest and, on mouse hover, slides across to show
+// the rest when it doesn't fit (CSS .task-marquee in globals.css). Titles that fit
+// never move; touch screens have no hover so they're unchanged.
+const MARQUEE_PX_PER_SEC = 45;
+function HoverMarquee({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+  const start = () => {
+    const el = outerRef.current;
+    if (!el) return;
+    const over = el.scrollWidth - el.clientWidth;
+    if (over > 2) setShift(over + 4); // +4 so the last letter clears the edge
+  };
+  // Slide time scales with how far it has to go (≥1.5s), plus the holds at each end.
+  const secs = Math.max(1.5, shift / MARQUEE_PX_PER_SEC) / 0.7;
+  return (
+    <div
+      ref={outerRef}
+      className={`${className ?? ''} overflow-hidden whitespace-nowrap`}
+      style={{ textOverflow: shift ? 'clip' : 'ellipsis' }}
+      title={title}
+      onMouseEnter={start}
+      onMouseLeave={() => setShift(0)}
+    >
+      <span
+        className={shift ? 'task-marquee' : undefined}
+        style={shift ? ({ '--marquee-shift': `-${shift}px`, animationDuration: `${secs.toFixed(2)}s` } as React.CSSProperties) : undefined}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
+
 function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeRight, onPin, onUnpin, label, isSticky, subtaskCount, onRowClick, highlight, onRename, rawText, missed, onTextLink, isEvent, eventColor, onEventMove, dragEvent, onEventDrop }: {
   id: string; text: string; checked: boolean;
   // A Google Calendar event's task: shows the calendar icon instead of the checkbox
@@ -918,10 +952,11 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
         </div>
         )}
         <div className="flex-1 min-w-0">
-          {/* Fixed-height tile: title is clamped to one line (full text on hover).
-              Extra detail goes in subtasks, never in the title. */}
-          <div className="text-sm leading-snug truncate" title={editing ? undefined : text.toUpperCase()}>
-            {editing ? (
+          {/* Fixed-height tile: title is clamped to one line; a long one scrolls across
+              on hover (HoverMarquee). Extra detail goes in subtasks, never in the title. */}
+          {editing ? (
+          <div className="text-sm leading-snug truncate">
+            {(
               <input
                 value={draftText}
                 autoFocus
@@ -935,9 +970,16 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
                 className="w-full text-sm font-semibold bg-transparent focus:outline-none border-b text-gray-800"
                 style={{ borderColor: 'var(--color-brand-peach)' }}
               />
-            ) : (() => {
+            )}
+          </div>
+          ) : (
+          <HoverMarquee className="text-sm leading-snug" title={text.toUpperCase()}>
+            {(() => {
               if (onTextLink && !checked) {
-                return <button type="button" className="font-semibold underline underline-offset-2 text-left max-w-full truncate align-bottom text-gray-800" title="Open in Costings" onClick={e => { e.stopPropagation(); onTextLink(); }}>{text.toUpperCase()}</button>;
+                // An inline span (not a <button>) so the title can ellipsise / scroll like the others.
+                return <span role="button" tabIndex={0} className="font-semibold underline underline-offset-2 text-gray-800 cursor-pointer" title="Open in Costings"
+                  onClick={e => { e.stopPropagation(); onTextLink(); }}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onTextLink(); } }}>{text.toUpperCase()}</span>;
               }
               const supplierUrl = SUPPLIER_LINKS[text.toLowerCase()];
               if (supplierUrl && !checked) {
@@ -946,7 +988,8 @@ function CheckItem({ id, text, checked, onChange, onDelete, onDelegate, onSwipeR
               }
               return <span onClick={onRename ? handleTextTap : undefined} className={`transition-colors font-semibold ${checked ? 'line-through text-gray-400' : 'text-gray-800'} ${onRename ? 'cursor-text' : ''}`}>{text.toUpperCase()}</span>;
             })()}
-          </div>
+          </HoverMarquee>
+          )}
           {label && <p className={`text-xs mt-0.5 uppercase truncate ${missed ? '' : 'text-gray-400'}`} style={missed ? { color: 'var(--color-danger)' } : undefined}>{label}</p>}
         </div>
         {isSticky && (onUnpin ? (
