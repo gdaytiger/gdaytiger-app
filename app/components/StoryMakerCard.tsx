@@ -18,6 +18,7 @@ const W = 1080;
 const H = 1920;
 const TOP = 269;           // cap-top of the headline, as in the Express stories
 const BOTTOM = H - 380;    // last baseline when text sits at the bottom (clears IG's reply bar)
+const RIGHT = W - 123;     // right edge for text: same margin as the headline's left edge, so lines don't run to the screen edge
 const SANS = '"stolzl", "Helvetica Neue", Arial, sans-serif';
 const SERIF = '"bodoni-pt-variable", "Bodoni 72", "Bodoni MT", Georgia, serif';
 const STORE = 'tigeros.storyMaker.v1';
@@ -137,7 +138,7 @@ function layoutText(ctx: CanvasRenderingContext2D, blocks: { kind: Kind; text: s
     const raw = clean(b.text);
     if (!raw.trim()) continue;
     const k = KIND[b.kind];
-    const maxW = W - k.x - 16;
+    const maxW = RIGHT - k.x;
     ctx.font = fontFor(k.serif, k.cap / capRatio(ctx, k.serif, fontsV));
     const paras = k.fit ? [raw.replace(/\n+/g, ' ')] : raw.split('\n');
     let s = scaleOf[b.kind] ?? 1;
@@ -157,7 +158,7 @@ function layoutText(ctx: CanvasRenderingContext2D, blocks: { kind: Kind; text: s
     const k = KIND[b.kind];
     const ratio = capRatio(ctx, k.serif, fontsV);
     const size = (k.cap / ratio) * (scaleOf[b.kind] ?? 1);
-    const maxW = W - k.x - 16;
+    const maxW = RIGHT - k.x;
     ctx.font = fontFor(k.serif, size);
     let rows: string[] = [];
     if (k.fit) {
