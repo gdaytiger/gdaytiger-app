@@ -135,8 +135,7 @@ export default function PrintersCard({ active, onStatus }: { active: boolean; on
 
       {/* Send a message */}
       <div style={box} className="flex flex-col gap-2.5">
-        <div style={label}>Send a message</div>
-        <textarea value={msg} onChange={e => setMsg(e.target.value)} rows={3} maxLength={1000} placeholder="e.g. 86 banana bread"
+        <textarea value={msg} onChange={e => setMsg(e.target.value)} rows={3} maxLength={1000} placeholder="SEND A MESSAGE" aria-label="Message"
           style={{ ...field, resize: 'vertical' }}
           onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }} />
         <PrinterChips value={printer} onChange={setPrinter} />
