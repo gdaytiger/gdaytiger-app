@@ -2,7 +2,7 @@
 
 import { Children, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronUp, Radar, Clapperboard, Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, FileWarning, type LucideIcon } from 'lucide-react';
+import { ChevronUp, Radar, Clapperboard, Zap, CalendarDays, Target, Coffee, Sandwich, Package, Rocket, ShoppingCart, TrendingUp, Sun, Star, X, TriangleAlert, Pin, Ham, Cookie, Wheat, Leaf, Dice4, Croissant, CakeSlice, Drumstick, CupSoda, Carrot, Milk, LeafyGreen, Beef, ShoppingBag, Circle, RotateCcw, SlidersHorizontal, Check, Receipt, GalleryVerticalEnd, Megaphone, ScrollText, Users, CalendarClock, FileWarning, Printer, type LucideIcon } from 'lucide-react';
 import {
   DndContext, DragEndEvent, MouseSensor, TouchSensor, useSensor, useSensors,
   closestCenter, pointerWithin, useDroppable, type CollisionDetection,
@@ -13,6 +13,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import AddIngredientModal from './components/AddIngredientModal';
 import MorningCard from './components/MorningCard';
+import PrintersCard from './components/PrintersCard';
 import GoogleReviewsCard from './components/GoogleReviewsCard';
 import InvoicesCard from './components/InvoicesCard';
 import ResearchCard from './components/ResearchCard';
@@ -132,10 +133,10 @@ const btnChip = (on: boolean): React.CSSProperties => (on ? { ...glassButtonStyl
 // ── Widget icons (Lucide) ────────────────────────────────────────────────────
 // One place mapping each widget to its Lucide icon. `glyph` sets the icon size;
 // falls back to ~56% of the chip. Colour: neutral grey (--color-ink-label).
-type WidgetIconName = 'daily' | 'week' | 'projects' | 'coffee' | 'food' | 'sweets' | 'other' | 'supplier' | 'updates' | 'shopping' | 'flash' | 'morning' | 'google' | 'costings' | 'story' | 'socials' | 'document' | 'labour' | 'calendar';
+type WidgetIconName = 'daily' | 'week' | 'projects' | 'coffee' | 'food' | 'sweets' | 'other' | 'supplier' | 'updates' | 'shopping' | 'flash' | 'morning' | 'google' | 'costings' | 'story' | 'socials' | 'document' | 'labour' | 'calendar' | 'printers';
 
 const WIDGET_ICON: Record<WidgetIconName, LucideIcon> = {
-  daily: Zap, week: CalendarDays, projects: Target, coffee: Coffee, food: Sandwich, sweets: CakeSlice, other: ShoppingBag, supplier: Package, updates: Rocket, shopping: ShoppingCart, flash: TrendingUp, morning: Sun, google: Star, costings: Receipt, story: GalleryVerticalEnd, socials: Megaphone, document: ScrollText, labour: Users, calendar: CalendarClock,
+  daily: Zap, week: CalendarDays, projects: Target, coffee: Coffee, food: Sandwich, sweets: CakeSlice, other: ShoppingBag, supplier: Package, updates: Rocket, shopping: ShoppingCart, flash: TrendingUp, morning: Sun, google: Star, costings: Receipt, story: GalleryVerticalEnd, socials: Megaphone, document: ScrollText, labour: Users, calendar: CalendarClock, printers: Printer,
 };
 
 function WidgetIcon({ name, chip = 28, glyph }: { name: WidgetIconName; chip?: number; glyph?: number }) {
@@ -2840,6 +2841,8 @@ export default function Home() {
   };
   // Google reviews awaiting a reply — set by GoogleReviewsCard (always mounted) for the tile badge.
   const [googlePending, setGooglePending] = useState(0);
+  // Printers widget — server offline / failed prints, set by PrintersCard (always mounted) for the tile badge.
+  const [printerStatus, setPrinterStatus] = useState<{ offline: boolean; failed: number }>({ offline: false, failed: 0 });
   // Tapping the 5am push opens /?open=morning — jump straight to the Morning card.
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('open');
@@ -3907,6 +3910,7 @@ export default function Home() {
         {/* LAUNCHER — uniform square tiles; tap opens the full widget below */}
         <LauncherGrid>
           {!isPartner && <LauncherTile icon={<WidgetIcon name="calendar" chip={48} glyph={26} />} title="Calendar" badgeText={calendarToday || undefined} active={openWidgets.has('calendar')} onClick={() => toggleWidget('calendar')} />}
+          {!isPartner && <LauncherTile icon={<WidgetIcon name="printers" chip={48} glyph={26} />} title="Printers" badgeText={printerStatus.offline ? 'OFF' : printerStatus.failed || undefined} alert={printerStatus.offline || printerStatus.failed > 0} active={openWidgets.has('printers')} onClick={() => toggleWidget('printers')} />}
           {!isPartner && <LauncherTile icon={<WidgetIcon name="shopping" chip={48} glyph={26} />} title="Shopping List" badgeText={shoppingBadge || undefined} active={openWidgets.has('shopping')} onClick={() => toggleWidget('shopping')} />}
           <LauncherTile icon={<WidgetIcon name="supplier" chip={48} glyph={26} />} title="Suppliers" badgeText={supplierCount || undefined} alert={supplierAlert || (!isPartner && invoiceChecks > 0)} active={openWidgets.has('supplier')} onClick={() => toggleWidget('supplier')} />
           <LauncherTile icon={<WidgetIcon name="costings" chip={48} glyph={26} />} title="Costings" badgeText={costingsRedCount || undefined} alert={coffeeAlert || foodAlert || otherAlert} active={openWidgets.has('costings')} onClick={() => toggleWidget('costings')} />
@@ -3997,6 +4001,15 @@ export default function Home() {
             />
           </Card>
         </div>
+
+        {/* PRINTERS — messages + timed reminders/staff jobs to the docket printers (via tiger-srv print service) */}
+        {!isPartner && (
+          <div style={{ display: openWidgets.has('printers') ? 'block' : 'none' }}>
+            <Card bare icon={<WidgetIcon name="printers" chip={28} glyph={17} />} title="Printers" onCollapse={() => toggleWidget('printers')}>
+              <PrintersCard active={openWidgets.has('printers')} onStatus={setPrinterStatus} />
+            </Card>
+          </div>
+        )}
 
         {/* MORNING — 5am snapshot, cash-up entry, phone alerts */}
         <div style={{ display: openWidgets.has('morning') ? 'block' : 'none' }}>
