@@ -130,20 +130,21 @@ body {
   to { transform: rotate(360deg); }
 }
 
-/* Task title that doesn't fit its tile: on hover it slides left to show the rest,
-   holds, slides back, repeats (HoverMarquee in page.tsx sets --marquee-shift and
-   the duration). Starts moving almost straight away (6% hold), then a steady scroll;
-   with `alternate` the ends get a 12% pause so the start and end can be read. */
+/* Task title that doesn't fit its tile: on hover it scrolls left in a continuous
+   loop, a copy following behind (HoverMarquee in page.tsx sets --marquee-shift and
+   the duration). Starts after 0.5s, then a steady scroll. */
 @keyframes task-marquee {
-  0%, 6%    { transform: translateX(0); }
-  94%, 100% { transform: translateX(var(--marquee-shift, 0px)); }
+  from { transform: translateX(0); }
+  to   { transform: translateX(var(--marquee-shift, 0px)); }
 }
+/* Carousel loop: --marquee-shift is one lap (title + gap), so each restart lands
+   the trailing copy exactly where the title began — seamless, no bounce back. */
 .task-marquee {
   display: inline-block;
   animation-name: task-marquee;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-  animation-direction: alternate;
+  animation-delay: 0.5s;
   will-change: transform;
 }
 @media (prefers-reduced-motion: reduce) {

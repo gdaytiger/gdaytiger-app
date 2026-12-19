@@ -570,22 +570,23 @@ function SwipeToDelete({ children, onDelete, onClick }: { children: React.ReactN
   );
 }
 
-// One-line title that ellipsises at rest and, on mouse hover, slides across to show
-// the rest when it doesn't fit (CSS .task-marquee in globals.css). Titles that fit
-// never move; touch screens have no hover so they're unchanged.
+// One-line title that ellipsises at rest and, on mouse hover, scrolls left like a
+// carousel when it doesn't fit: a second copy follows a gap behind it, so the loop
+// is seamless and never bounces back (CSS .task-marquee in globals.css). Titles that
+// fit never move; touch screens have no hover so they're unchanged.
 const MARQUEE_PX_PER_SEC = 80;
+const MARQUEE_GAP_PX = 48;
 function HoverMarquee({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) {
   const outerRef = useRef<HTMLDivElement>(null);
-  const [shift, setShift] = useState(0);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0); // one full lap: the title's width + the gap
   const start = () => {
-    const el = outerRef.current;
-    if (!el) return;
-    const over = el.scrollWidth - el.clientWidth;
-    if (over > 2) setShift(over + 4); // +4 so the last letter clears the edge
+    const el = outerRef.current, txt = textRef.current;
+    if (!el || !txt) return;
+    if (el.scrollWidth - el.clientWidth > 2) setShift(Math.ceil(txt.getBoundingClientRect().width) + MARQUEE_GAP_PX);
   };
-  // Steady ~80px/s (≥1s), and the move is 88% of each pass (holds are the rest) —
-  // a long title (~580px) takes ~8s, starting after ~0.5s.
-  const secs = Math.max(1, shift / MARQUEE_PX_PER_SEC) / 0.88;
+  // Steady ~80px/s; a long title (~900px) laps in ~12s, after a ~0.5s pause on hover.
+  const secs = shift / MARQUEE_PX_PER_SEC;
   return (
     <div
       ref={outerRef}
@@ -599,7 +600,11 @@ function HoverMarquee({ children, className, title }: { children: React.ReactNod
         className={shift ? 'task-marquee' : undefined}
         style={shift ? ({ '--marquee-shift': `-${shift}px`, animationDuration: `${secs.toFixed(2)}s` } as React.CSSProperties) : undefined}
       >
-        {children}
+        <span ref={textRef}>{children}</span>
+        {shift > 0 && (
+          // The trailing copy: hidden from screen readers and not clickable/tabbable.
+          <span aria-hidden inert style={{ paddingLeft: MARQUEE_GAP_PX }}>{children}</span>
+        )}
       </span>
     </div>
   );
